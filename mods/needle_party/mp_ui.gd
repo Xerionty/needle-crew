@@ -631,6 +631,14 @@ func _build_panel() -> void:
 	_logs_btn = _button("", func() -> void: mp.set_logs(not mp.logs_on))
 	_logs_btn.visible = false
 	_settings_page.add_child(_logs_btn)
+	# NEEDLE CREW: turn the newest guest backup into a normal save (see mp.gd, guest backups)
+	_settings_page.add_child(_rule())
+	_backup_btn = _button("", func() -> void:
+		_backup_label.text = mp.restore_latest_backup()
+		refresh())
+	_settings_page.add_child(_backup_btn)
+	_backup_label = _label("", 13, COL_DIM, true)
+	_settings_page.add_child(_backup_label)
 	_settings_page.add_child(_rule())
 	_settings_page.add_child(_button(mp.t_or("np_back", "BACK"), func() -> void: show_settings(false)))
 	_page_tabs[1].visible = false
@@ -1008,6 +1016,8 @@ func _update_servers_you(on: bool) -> void:
 
 # ---------------------------------------------------------------- anonymous logs
 var _logs_btn: Button = null
+var _backup_btn: Button = null
+var _backup_label: Label = null
 var _logs_card: Control = null
 
 # Once: what the logs are and how to turn them off, before any goes out (see mp_logs.gd).
@@ -2438,6 +2448,12 @@ func refresh() -> void:
 	_servers_create.disabled = on or not steam_ok
 	_update_servers_you(on)
 	_logs_btn.visible = mp.logs_available()
+	if _backup_btn != null:
+		var n: int = mp.backup_files().size()
+		_backup_btn.text = mp.t_or("backup_restore", "RESTORE NEWEST CO-OP BACKUP (%d KEPT)") % n
+		_backup_btn.disabled = n == 0 or mp.active()
+		if _backup_label.text == "":
+			_backup_label.text = mp.t_or("backup_hint", "Guests keep a copy of the shared world. This writes the newest one as a new save; load it with LOAD GAME to host it.")
 	_logs_btn.text = mp.t("logs_on") if mp.logs_on else mp.t("logs_off")
 	if _smooth_btn != null:
 		_smooth_btn.text = mp.t_or("belt_smooth_on", "SMOOTH BELTS: ON") if mp.belt_smooth \

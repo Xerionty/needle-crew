@@ -2129,11 +2129,52 @@ func backup_world(why: String) -> String:
 	return path
 
 
-func _prune_backups() -> void:
+# Backup file names, oldest first (the names start with the date and time).
+func backup_files() -> Array:
 	var names: Array = []
+	if not DirAccess.dir_exists_absolute(BACKUP_DIR):
+		return names
 	for n in DirAccess.get_files_at(BACKUP_DIR):
 		if n.ends_with(".save"):
 			names.append(n)
-	names.sort()   # names start with the date and time, so oldest first
+	names.sort()
+	return names
+
+
+func _prune_backups() -> void:
+	var names := backup_files()
 	while names.size() > BACKUP_KEEP:
 		DirAccess.remove_absolute(BACKUP_DIR + "/" + str(names.pop_front()))
+
+
+# Writes the newest backup into a free save slot with the game's own writer (never over an
+# existing save). Returns the line the panel shows.
+func restore_latest_backup() -> String:
+	if active():
+		return t_or("backup_busy", "Leave the co-op session first.")
+	var names := backup_files()
+	if names.is_empty():
+		return t_or("backup_none", "No backups yet.")
+	var path := BACKUP_DIR + "/" + str(names.back())
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "read"
+	var payload: Variant = f.get_var(true)
+	f.close()
+	if not (payload is Dictionary):
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "damaged"
+	for m in ["use_player_saves", "next_free_slot", "slot_path", "write_file"]:
+		if not SaveManager.has_method(m):
+			return t_or("backup_failed", "Could not restore the backup (%s).") % ("game has no " + m)
+	SaveManager.call("use_player_saves")
+	var slot := int(SaveManager.call("next_free_slot"))
+	if slot < 0 or bool(SaveManager.call("has_save", slot)):
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "no free slot"
+	var target := str(SaveManager.call("slot_path", slot))
+	SaveManager.call("write_file", target, payload)
+	if SaveManager.has_method("_forget_summary"):
+		SaveManager.call("_forget_summary", slot)
+	if not FileAccess.file_exists(target):
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "write"
+	trace.note("backup restored: %s -> slot %d" % [path, slot])
+	return t_or("backup_done", "Saved as a new game in slot %d. Load it with LOAD GAME, then host.") % slot

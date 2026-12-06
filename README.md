@@ -15,8 +15,8 @@ NEEDLE CREW and NEEDLE PARTY cannot join each other's games. Everyone needs the 
 
 ## Status
 
-QA: not tested yet on a real game (see `docs/QA.md` once it exists). Restoring a backup as a new
-host is not built yet.
+QA: see [docs/QA.md](docs/QA.md). To continue a backup: F9, gear, **RESTORE NEWEST CO-OP BACKUP**.
+It is written as a new save (never over an existing one); load it with LOAD GAME and host.
 
 ## Install
 
