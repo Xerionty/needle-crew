@@ -287,6 +287,7 @@ func _process(_delta: float) -> void:
 	_public_tick(_delta)
 	_ping_tick(_delta)
 	_rules_tick(_delta)
+	_backup_tick(_delta)
 
 
 # Esc opens the game's pause menu, and with the game's "pause in menu" option
@@ -866,6 +867,8 @@ func _on_connection_failed() -> void:
 
 func _on_server_disconnected() -> void:
 	trace.note("lost the host")
+	# NEEDLE CREW: keep the shared world before it goes away
+	backup_world("host_left")
 	leave(t("host_closed"))
 
 
@@ -2074,3 +2077,63 @@ func steam_name() -> String:
 			_steam_name_cache = best
 			break
 	return _steam_name_cache
+
+
+# ---------------------------------------------------------------- guest backups (NEEDLE CREW)
+# Only the host saves. If the host quits or crashes, the guests used to keep nothing. Now a guest
+# writes its synced copy of the shared world, in the game's own save format (the same payload
+# the host sends on join), to user://crew_backups every few minutes and once more when the host
+# goes away. Nothing is sent over the network for this. The newest BACKUP_KEEP files are kept.
+const BACKUP_DIR := "user://crew_backups"
+const BACKUP_EVERY := 300.0
+const BACKUP_KEEP := 5
+var backups_on := true
+var last_backup := ""      # path of the newest backup this run, for the panel
+var _backup_t := 0.0
+
+
+func _backup_tick(delta: float) -> void:
+	if is_host or phase != Phase.IN_WORLD or world_sync == null or not backups_on:
+		_backup_t = 0.0
+		return
+	_backup_t += delta
+	if _backup_t >= BACKUP_EVERY:
+		_backup_t = 0.0
+		backup_world("periodic")
+
+
+# Returns the file written, or "" when there was nothing to keep or it failed.
+func backup_world(why: String) -> String:
+	if is_host or not backups_on or world_sync == null or not is_instance_valid(world_sync.world):
+		return ""
+	var payload: Variant = world_sync.build_payload(multiplayer.get_unique_id())
+	if not (payload is Dictionary):
+		trace.note("backup (%s): no world to keep" % why)
+		return ""
+	var host := player_name(1)
+	if payload.has("meta") and payload["meta"] is Dictionary:
+		payload["meta"]["name"] = "Co-op backup (%s)" % host
+	DirAccess.make_dir_recursive_absolute(BACKUP_DIR)
+	var stamp := Time.get_datetime_string_from_system(false).replace(":", "-").replace("T", "_")
+	var path := "%s/%s_%s.save" % [BACKUP_DIR, stamp, why]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		trace.note("backup (%s): cannot write %s (error %d)" % [why, path, FileAccess.get_open_error()])
+		return ""
+	f.store_var(payload, true)
+	f.close()
+	last_backup = path
+	trace.note("backup (%s): %s" % [why, path])
+	print("[MPMod] world backup written: %s" % path)
+	_prune_backups()
+	return path
+
+
+func _prune_backups() -> void:
+	var names: Array = []
+	for n in DirAccess.get_files_at(BACKUP_DIR):
+		if n.ends_with(".save"):
+			names.append(n)
+	names.sort()   # names start with the date and time, so oldest first
+	while names.size() > BACKUP_KEEP:
+		DirAccess.remove_absolute(BACKUP_DIR + "/" + str(names.pop_front()))
