@@ -1,4 +1,4 @@
-# Handoff: NEEDLE CREW, open bugs (2026-12-06)
+# Handoff: NEEDLE CREW (2026-12-06, after 1.0.3)
 
 Read this first, then `docs/QA.md`, `CHANGELOG.md` and `dev/README.md`.
 
@@ -9,101 +9,145 @@ custom build). It is a fork of **NEEDLE PARTY 1.3.1** by Luna and Lolfa (MIT). T
 `Luna7070/needle-party` was **archived on 2026-12-04**: no PRs or issues possible there.
 
 - Repo: `github.com/Xerionty/needle-crew` (owner: Xerionty, Steam name HyperVize). Branch `main` =
-  released code (1.0.2). Branch `guest-backups` = the backup feature on top of 1.3.1, kept for
-  anyone continuing NEEDLE PARTY.
+  released code. Branch `guest-backups` = the backup feature on top of NEEDLE PARTY 1.3.1, kept for
+  anyone continuing NEEDLE PARTY. No other branches should be left (see "Branches" below).
+- **Current version: 1.0.3**, released 2026-12-06 (GitHub release `v1.0.3`, marked Latest, assets
+  `NeedleCrew-1.0.3.zip` and `NeedleParty-1.0.3-manual.zip`). Merged as PR #1. 1.0.3 and 1.0.2
+  cannot join each other: every player needs 1.0.3.
 - Directory write-up: draft PR #470 on `cranebeaker/coop-anything` (branch `game/find-the-needle`
   of `Xerionty/coop-anything`). That repo's `AGENTS.md` rules apply.
-- Current version 1.0.3 (guest belt hay fix; 1.0.2 before it): no telemetry, guest backups + restore, start playing from the panel
-  (CONTINUE / LOAD GAME / NEW GAME after CREATE GAME), lobby card in the main menu, player list
-  bottom right in the world, installer banner "made by HyperVize".
 
 ## Owner's rules
 
 - **No Claude/AI signature anywhere public**: no `Co-Authored-By`, no session links, no
   "generated with" lines in commits, PRs or release notes. Commit as
-  `Xerionty <Xerionty@users.noreply.github.com>`.
+  `Xerionty <Xerionty@users.noreply.github.com>`, **author and committer** (a cherry-pick or rebase
+  in a session sets the committer to the session's identity: set `GIT_COMMITTER_NAME/EMAIL`).
 - Never touch the real install (`D:\SteamLibrary\steamapps\common\Find The Needle`) or real saves.
   Work in the test copy. Ask before installing, publishing or using accounts.
 - A runtime API dump of the game contains its save key and service keys: never commit one.
+- The owner pushes and publishes himself unless a session has GitHub access. Hand over a git
+  bundle plus exact PowerShell commands. He has git but **no `gh`**: use the github.com web pages
+  for PRs and releases (or `winget install GitHub.cli` if he wants it).
 
 ## Test setup on the owner's PC (`D:\FTN-coop-test`)
 
-- `game\`: copy of the install, now **EA V19.17** (synced 2026-12-06), with `steam_appid.txt`
-  (5160800) so it starts itself, NEEDLE CREW 1.0.2 in `mods\needle_party\`, and the
-  `[autoload] MPMod=...` line in `override.cfg`.
+- `game\`: copy of the install, **EA V19.17** (synced 2026-12-06), with `steam_appid.txt`
+  (5160800) so it starts itself, and the `[autoload] MPMod=...` line in `override.cfg`.
+  `game\mods\needle_party\` is **exactly NEEDLE CREW 1.0.3** (all files match `main`), plus
+  `mp_selftest.gd` = `dev/mp_belttest.gd`.
 - Every test copy runs with its own `APPDATA` set by a .bat, so `user://` never points at real saves:
   - `run_duo.bat` starts `run_duo_host.bat` + `run_duo_guest.bat` (APPDATA `duo_appdata_host|guest`,
-    `MP_SELFTEST=host|guest`, `MP_SYNC=duo_sync`).
+    `MP_SELFTEST=host|guest`, `MP_SYNC=duo_sync`). Host and guest run on one PC over 127.0.0.1.
   - `probe.bat`: one copy, `MP_PROBE=1`, APPDATA `appdata_probe` (dump in
     `appdata_probe\Godot\app_userdata\FindTheNeedle\mp_probe_dump.txt`; the V19.16 one is kept as
-    `mp_probe_dump_v19_16.txt`).
+    `mp_probe_dump_v19_16.txt`). Method and constant lists per game class: the quickest way to see
+    what the game's scripts offer (no source is available).
   - `run_test.bat`: older, for `appdata_host|guest` + `sync`.
 - Whatever dev script should run goes into `game\mods\needle_party\mp_selftest.gd` (the mod loads
-  it when `MP_SELFTEST` is set). Dev scripts live in this repo's `dev/` (and copies in `kit\`).
+  it when `MP_SELFTEST` is set). Dev scripts live in this repo's `dev/`; versions tried in the test
+  copy are in `kit\`.
+- Each run writes `duo_sync\belt_<role>.txt` and the traces
+  `duo_appdata_<role>\Godot\app_userdata\FindTheNeedle\mp_trace_<role>.log` and `logs\godot.log`.
+  Before the next run, move them to `runs\<name>\` (results of the belt runs: `runs\belt1`
+  ... `runs\belt12`; `belt9_bad` is the run where 15 straws became 148).
 - A save with a real factory is in `save_in\slot_0.dat` (owner-provided copy). Tests that need a
   save copy it to `duo_appdata_*\Godot\app_userdata\FindTheNeedle\saves\slot_1.dat`.
 - `rm` in the test folder is not allowed from the device shell: move old results to `runs\` instead.
+  The device shell can't overwrite a file it hasn't read either: write new versions under a new
+  name in `kit\` and `cp` them into `game\` from the device shell.
 - First start of a fresh APPDATA on a new game build compiles shaders for minutes; a guest can time
   out on its first join. Run once to warm the cache, or reuse an APPDATA folder.
-- Explorer access by computer use is click-only; double-click the .bat files. The game windows are
-  fullscreen on the primary monitor. **Check the owner is not playing before starting copies.**
+- **The owner starts the runs** (double-click `run_duo.bat`), because the sessions so far had no
+  computer use. A belt test run takes about 8 to 10 minutes. Both copies quit by themselves.
 - Parse check without the game: Godot 4.7.2 Linux headless `--check-only --script`; compare the
   error set with upstream's, since the game's autoloads (SaveManager, GameState, Loading, Audio,
   Cfg, ...) are unknown outside the game. Warning "inferred from a Variant" counts as an error there.
+  The 2026-12-06 session's sandbox refused to run a downloaded Godot binary, so the check was
+  skipped; script errors show in the run's `godot.log` instead (grep `^ERROR\|SCRIPT ERROR`).
 
-## Bug 1 (gameplay): a guest's hay on a belt vanished: FIXED (branch `fix/guest-belt-hay`)
+## Done in 1.0.3 (2026-12-06)
 
-Found with `dev/mp_belttest.gd` (4 rounds: guest drops 15 straws with the host 28 m away,
-with the host 5 m away, the host drops 15, the guest drops 15 with its belt replay off; each
-side logs its own stand's sales and the shared hay_sold). Results of the runs are in
-`D:\FTN-coop-test\runs\belt*`.
+**Bug 1: a guest's hay on a belt vanished.** Two causes, both on the guest:
+- A guest's straw is only tracked (`mp_strands._scan`) within `RANGE` (26 m) of another player.
+  Untracked straws were never handed to the host at all.
+- Tracked ones: `_on_body_left` waited one frame for `strand_load()` to rise, but a guest's belt
+  only mirrors the host's, so it never rose (it is also a fraction, 0.2258, which `int()` made 0).
+  Every straw was deleted.
+- Fix (`mp_strands.gd`): the guest listens to every belt's `caught` signal (`BeltPath._live`,
+  `_hook_belts`). `_on_belt_caught` notes the catch (`mp_caught` meta: belt, row seq, sid); as
+  the straw leaves the tree `_caught_left` sends `_rx_straw_board` to the host and `_drop_row`
+  takes the guest's own row off a frame later. **Never take the row off at the catch itself:**
+  the straw was still in the tree and the belt caught it again and again (15 straws became 148
+  boards).
 
-- A guest's straw is only tracked within `RANGE` (26 m) of another player; untracked ones were
-  never handed over at all.
-- Tracked ones: the guest's belt only mirrors the host's, so `strand_load()` never rose (it is
-  also a fraction, 0.2258, which `int()` made 0) and every straw was deleted.
-- Fix (`mp_strands.gd`): the guest listens to every belt's `caught` (`BeltPath._live`); a caught
-  straw (tracked or not) is handed to the host (`_rx_straw_board`) as it leaves the tree, and the
-  guest's own row of it is taken off a frame later. Taking the row off at the catch made the belt
-  catch the straw again and again (15 straws became 148 boards): never do that.
-- Second bug found on the way (older than this): the guest's own stand now and then sold hay that
-  reached it (its own rows, and the host's replayed rows too), and the money went to the host as
-  more money: paid twice. Fix (`mp_machines.gd`, `_on_guest_stand_sold`): a hay sale at a
-  guest's stand is taken back at once (money, money_earned, hay_sold, market noted).
-- Two clean runs in a row after the fix: shared hay_sold equal to the host stand's sales in
-  every round, no script errors.
-- Still open: the guest's market sometimes echoes the host's sales back as `market_sale` (about
-  once per run; prices only, not money). The guest's stand still plays its own sale effect for a
-  taken-back sale (visual only).
+**A second, older bug found on the way: a guest's stand sold hay twice.** The guest's own stand
+now and then sold hay that reached it (its own rows, and the host's replayed rows too, also the
+host's own hay), and the money reached the host as more money (`ADD_F` deltas). Fix
+(`mp_machines.gd`, `_watch_guest_sales` / `_on_guest_stand_sold`): a hay sale (strands > 0) at a
+guest's stand is taken back at once: money, money_earned, hay_sold, and `tables_sync._note_market()`
+now and a frame later. Item sales (no strands) are not touched.
 
-## Bug 2 (cosmetic): the sell stand on a guest
+**Also:** no F11 bug hint in the panel header and public lobby text (`mp_i18n.gd`); no
+absolute-path error at quit (`mp_props._restore_floor_cap`).
+
+**Test:** `dev/mp_belttest.gd`, 4 rounds: the guest drops 15 straws on the stand's belt with the
+host 28 m away; again with the host 5 m away; the host drops 15 (baseline); the guest drops 15 with
+its belt replay off (`mp.set_belt_replay(false)`). Each side logs its own stand's sales (the
+game's `sold` signal), what it took back, and the shared `hay_sold`. Pass: shared `hay_sold`
+equals the host stand's sales after every round. Two clean runs in a row on 1.0.3.
+
+## Open
+
+### Bug 2 (cosmetic): the sell stand on a guest
 
 **Seen** (owner's screenshots, fresh game, Day 0, V19.17): on the host the stand's hay sack sits on
 the scale and the "TODAY'S PRICES" board shows "LOOSE HAY $0.0278 A STRAND". On the guest there is
 no sack and the board still says "SELL SOMETHING". Selling works.
 
-**Known:** `HaySellingStand` grows/fills its sack per sale (`_earn_notch(strands)`,
-`_grow_sack`, `_set_sack_fill`, `_sack_fill`, `_notches`, `_launch_sack`). The board is
-`_buyers_board` (a "BuyersBoard" Node3D; `_price_board` is null); its text comes from the `Buyers`
-market (`loose_sold()`, `known()`, `to_dict/from_dict`). The mod sends stand fields `_combo` and a
-made-up `_sale` (`mp_machines.gd`, `_watch_sales`, `_apply_stand`), which replay the celebration
-on a guest. It does not replay sack growth or refresh the board. `mp_machines.gd` also pins host
-poses onto stand parts on a guest every frame (`_hold_pins`, `_moved_here`), which may hold the
-guest's sack.
+**Known:**
+- `HaySellingStand` grows/fills its sack per sale (`_earn_notch(strands)`, `_grow_sack`,
+  `_set_sack_fill`, `_sack_fill`, `_notches`, `_launch_sack`).
+- The board is `_buyers_board` (a "BuyersBoard" Node3D; `_price_board` is null); its text comes
+  from the `Buyers` market (`loose_sold()`, `known()`, `to_dict/from_dict`).
+- The market reaches a guest as the `market` table (`mp_tables._apply_special`: `from_dict`, then
+  `GameState.buyers_changed`). Check whether the board listens to that or only refreshes on a
+  sale (`_refresh_price_board`).
+- The mod sends stand fields `_combo` and a made-up `_sale` (`mp_machines.gd`, `_on_stand_sold`
+  on the host, `_apply_stand` on a guest), which replay the celebration only. `_sale` carries no
+  strand count, so the guest cannot grow its sack from it. A lead: add the strands to `_sale` and
+  call `_earn_notch` on the guest.
+- `mp_machines.gd` pins host poses onto stand parts on a guest every frame (`_hold_pins`,
+  `_moved_here`), which may hold the guest's sack where it is.
+- **Learned in 1.0.3:** sales are host-only. A guest's stand that sells hay has the sale taken
+  back, but its own sale code still ran (effect, possibly `_earn_notch`). Keep that in mind when
+  mirroring the sack: the guest may grow it on its own as well as from the host's `_sale`.
 
-**Not known:** why the guest's sack and board stay unchanged even though the guest itself sold.
-Possibly the pins, possibly `Buyers` loose-sale counters not carried by the market sync
-(`mp_tables.gd`).
+**Prepared:** `dev/mp_standprobe.gd` dumps sack/board state on host and guest. Its one run used an
+old save where the sack was already full on both sides: not conclusive. Run it on a fresh pile
+after a host sale; it can be folded into `dev/mp_belttest.gd`, which already sells in four rounds.
 
-**Prepared:** `dev/mp_standprobe.gd` dumps sack/board state on host and guest. The one run used an
-old save, where the sack was already full on both sides, so it is not conclusive. Rerun it on a
-fresh pile with a guest sale (combine with the belt test).
+### Smaller items
+- About once per run, the guest still sends the host a `market_sale` (seen in `mp_trace_host.log`
+  as `rx market_sale`) right after a round, although its stand sale was taken back and the market
+  noted. It moves prices a little, never money. Likely the game counts the market later than a
+  frame after `sold`, or another path raises the guest's `Buyers` sold counter.
+- The guest's stand still plays its own sale effect for a sale that is taken back (visual only).
+- When two straws merge into a tuft on the guest before reaching the belt, the tuft is not
+  handed over (2 of 15 in a round). Small loss.
+- `mp_strands.gd` still has the fallback for the stand's belt without a catch (`_belt_check`,
+  `BELT_WAIT_MS`); in the tests every straw came through `caught`. `DIAG := true` in
+  `mp_strands.gd` notes every guest belt decision in `mp_trace`.
+- Not tested yet: two PCs over Steam relay beyond the 2026-12-06 session with OneTrickTony, more
+  than two players, long sessions.
 
-## Smaller items
+## Release recipe (what 1.0.3 did)
 
-- F11 hint: removed from the panel header and the public lobby text (in `fix/guest-belt-hay`).
-- Releases v1.0.2 and v1.0.3 may still need publishing on GitHub (the session could not create releases or
-  push tags). Zip: build like `scripts/build_release.ps1` does, with CRLF line endings and the BOM
-  on `install.ps1` kept.
-- Not tested yet: two PCs over Steam relay beyond tonight's session, more than two players, long
-  sessions.
+1. Bump `const VERSION` in `mods/needle_party/mp.gd` and the top `CHANGELOG.md` entry.
+2. Zip like `scripts/build_release.ps1`: `NeedleCrew-<v>.zip` (mods, installer\install.ps1,
+   install.bat, uninstall.bat, LICENSE.txt, README.txt from docs) and `NeedleParty-<v>-manual.zip`
+   (no scripts, its own README). Keep CRLF line endings and the BOM on `install.ps1`. Never ship
+   `mp_selftest*`, `mp_probe*`, `mp_report*`, `mp_control*`, `mp_logs*`, `rig.dat`, `native\` or
+   binaries. Compare the file list with the previous release zip.
+3. Owner: push the branch, open the PR on github.com, merge, then Releases → Draft a new release,
+   tag `v<v>` on `main`, upload both zips. The mod's update check looks at the Latest release.
