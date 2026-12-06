@@ -1,5 +1,16 @@
 # Changelog (NEEDLE CREW)
 
+## 1.0.3 (6 December 2026)
+- Fixed: hay a guest put on a belt vanished and was never sold. The guest's belt only mirrors the
+  host's, so the old check (wait one frame for the belt's straw count to go up) never saw it go up
+  and deleted every straw. A guest's straw that a belt catches now goes to the host's belt and is
+  sold there, on the stand's belt and on placed conveyors, also when no other player is nearby.
+- Fixed: a guest's own sell stand now and then sold hay that the host's stand sold as well (the
+  host's hay too), and the money counted twice. All hay is sold on the host; a guest's stand
+  takes such a sale back at once.
+- The panel header and the public lobby text no longer mention F11: NEEDLE CREW keeps no logs to send.
+- No error in the console when the game quits during a session.
+
 ## 1.0.2 (6 December 2026)
 - Start playing from the panel: after CREATE GAME in the main menu, the panel offers CONTINUE
   (your newest save), LOAD GAME and NEW GAME, so there is no need to close it and find the menu.

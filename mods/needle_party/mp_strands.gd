@@ -90,6 +90,11 @@ func _on_body_left(b: Node) -> void:
 		_ghost.erase(gid)
 		_goal.erase(gid)
 		_owner.erase(gid)
+	if b.has_meta("mp_caught"):
+		var c: Variant = b.get_meta("mp_caught")
+		b.remove_meta("mp_caught")
+		if _caught_left(b, c):
+			return
 	var sid := int(b.get_meta("mp_sid", 0))
 	if sid != 0 and _mine.get(sid) == b:
 		_mine.erase(sid)
@@ -98,13 +103,23 @@ func _on_body_left(b: Node) -> void:
 			# (1.1.7, GitHub #17) a guest's straw that a belt took: our belt only
 			# mirrors the host's, so the straw was simply gone. Hand it to the
 			# host at that spot instead; the host's belt takes it from there.
-			# Only when the belt really took it (its straw count goes up a frame
-			# later): a straw a player scooped off a belt must stay gone, or the
-			# host would make it again and the hay would exist twice.
+			# Only when the belt really took it (it said so with `caught`, or the stand's
+			# belt counts it within BELT_WAIT_MS): a straw a player scooped off a belt
+			# must stay gone, or the host would make it again and the hay would exist twice.
+			# Hay is sold on the host only (a guest's own stand sale is taken back in
+			# mp_machines), so this is how a guest's hay on a belt gets sold.
+			# (a straw a belt caught went over in _caught_left; this is the sell stand's
+			# belt under a straw that left without a catch)
 			var belt: Object = _belt_under(b) if not mp.is_host and (b as Node3D).is_inside_tree() else null
 			if belt != null and belt.has_method("strand_load"):
-				_belt_check.append([sid, (b as Node3D).global_position, belt, int(belt.call("strand_load"))])
+				var load0 := float(belt.call("strand_load"))
+				_belt_check.append([sid, (b as Node3D).global_position, belt, load0, Time.get_ticks_msec(), false,
+					int(_belt_credit.get(belt.get_instance_id(), 0)), load0, 0])
+				if DIAG:
+					mp.trace.note("straw %d left over belt %s: load=%s %s" % [sid, belt, load0, _diag_metas(b)])
 			else:
+				if DIAG and not mp.is_host:
+					mp.trace.note("straw %d left: no belt (stand belt=%s) %s" % [sid, belt, _diag_metas(b)])
 				mp._rx_straw_del.rpc(PackedInt64Array([sid]))
 	for pid in _hands:
 		(_hands[pid] as Array).erase(b)
@@ -564,26 +579,144 @@ func _belt_under(b: Node) -> Object:
 	return belt if belt is Object and is_instance_valid(belt) else null
 
 
-# Guest: straws of ours that left the tree on top of a belt, checked a frame
-# later: [sid, where, belt, the belt's straw count before]
+# Guest: straws of ours that left the tree on top of a belt. The game glides a straw onto a
+# belt and counts it a while later, so one frame was too soon: every guest straw was
+# deleted (2026-12 report). Wait up to BELT_WAIT_MS for the belt's straw count to go up.
+# Each rise is handed to one straw only (_belt_credit), so a straw scooped off the belt
+# while another boards is not made again on the host.
+# [sid, where, belt, count before, ms left, caught, credit then, highest count seen, frames]
+const BELT_WAIT_MS := 1000
+const BELT_RISE_EPS := 0.00001
+const DIAG := false  # true: each guest belt decision goes into mp_trace
 var _belt_check: Array = []
+var _belt_credit := {}   # belt instance id -> straws boarded so far
+var _belts_hooked := {}  # belt instance id -> true
 
 func _check_belt_takes() -> void:
+	_hook_belts()
 	if _belt_check.is_empty():
 		return
-	var pending := _belt_check
-	_belt_check = []
+	var now := Time.get_ticks_msec()
+	var keep: Array = []
 	var gone := PackedInt64Array()
-	for e in pending:
+	for e in _belt_check:
 		var belt: Variant = e[2]
-		var took: bool = belt != null and is_instance_valid(belt) \
-			and int((belt as Object).call("strand_load")) > int(e[3])
+		var ok := belt != null and is_instance_valid(belt)
+		var now_load := float((belt as Object).call("strand_load")) if ok else -1.0
+		e[7] = maxf(float(e[7]), now_load)
+		e[8] = int(e[8]) + 1
+		var bid: int = (belt as Object).get_instance_id() if ok else 0
+		var credited := int(_belt_credit.get(bid, 0)) - int(e[6])
+		# strand_load is a fraction (0.2258 on a fresh stand): a straw is some small part of 1
+		var took: bool = ok and float(e[7]) - float(e[3]) > BELT_RISE_EPS * (credited + 1)
+		var waited := now - int(e[4])
 		if took:
+			_belt_credit[bid] = int(_belt_credit.get(bid, 0)) + 1
 			mp._rx_straw_board.rpc_id(1, int(e[0]), e[1])
-		else:
+		elif not ok or waited >= BELT_WAIT_MS:
 			gone.append(int(e[0]))
+		else:
+			keep.append(e)
+			continue
+		if DIAG:
+			mp.trace.note("straw %d on belt %s: load %s -> peak %s (now %s), %d frames %d ms, took=%s" % [
+				int(e[0]), belt, e[3], e[7], now_load, int(e[8]), waited, took])
+	_belt_check = keep
 	if gone.size() > 0:
 		mp._rx_straw_del.rpc(gone)
+
+
+# Guest: listen to every belt's `caught`, so a straw of ours that a placed conveyor
+# caught is known as it leaves (the stand's belt is also found by _stand_belt_under).
+func _hook_belts() -> void:
+	if mp.is_host or Engine.get_process_frames() % 30 != 0:
+		return
+	for p in BeltPath._live:
+		if p == null or not is_instance_valid(p) or not (p as Object).has_signal("caught"):
+			continue
+		var id: int = (p as Object).get_instance_id()
+		if _belts_hooked.has(id):
+			continue
+		_belts_hooked[id] = true
+		(p as Object).connect("caught", _on_belt_caught.bind(p))
+
+
+# Guest. A belt caught a straw of ours. Noted here; it goes to the host as it leaves the tree
+# (_caught_left), when the belt has really made it a row. Taking the row off right here, with
+# the straw still in the tree, made the belt catch it again and again: 15 straws went over
+# as 148 (2026-12-06 test).
+const CAUGHT_LEAVES_MS := 1000  # a caught straw leaves the tree at once; later is something else
+
+func _on_belt_caught(body: Variant, belt: Object) -> void:
+	if not (body is Node) or not is_instance_valid(body) or mp == null or not mp.active() or mp.is_host:
+		return
+	var n := body as Node
+	if n.has_meta("mp_caught"):
+		return
+	var sid := 0
+	if n.has_meta("mp_sid") and _mine.get(int(n.get_meta("mp_sid"))) == n:
+		sid = int(n.get_meta("mp_sid"))  # tracked: the host has a copy under this id
+	else:
+		# Untracked (only straws within RANGE of another player are): it never reached the
+		# host (2026-12-06 test: 15 of 15 lost with the host 28 m away). Only plain loose
+		# straw of the pile: not a copy, not an item, not a needle, not held.
+		if n.has_meta("mp_ghost") or n.has_meta("mp_id") or n.has_meta("needle_index") \
+				or bool(n.get_meta("protected", false)) or not (n is Node3D):
+			return
+		var active: Variant = live.get("_active") if live != null and is_instance_valid(live) else null
+		if not (active is Array) or not (active as Array).has(n):
+			return
+		sid = _new_sid()
+		_watch(n)
+	var run: Variant = belt.get("run") if belt != null and is_instance_valid(belt) else null
+	var q: Variant = (run as Object).get("last_seq") if run is Object else null
+	n.set_meta("mp_caught", [belt, int(q) if q != null else -1, sid, Time.get_ticks_msec()])
+
+
+# Guest: a straw a belt caught leaves the tree. Hand it to the host (its belt carries it and
+# its row comes here like any other) and take our own row of it off the next frame: ours
+# could reach our stand first, which then sold it too (2026-12-06 test: our stand sold 33
+# strands of 15 straws). True when it was handled here.
+func _caught_left(b: Node, c: Variant) -> bool:
+	if not (c is Array) or (c as Array).size() < 4 or mp == null or not mp.active() or mp.is_host:
+		return false
+	if Time.get_ticks_msec() - int(c[3]) > CAUGHT_LEAVES_MS or not (b as Node3D).is_inside_tree():
+		return false
+	var sid := int(c[2])
+	if b.has_meta("mp_sid") and int(b.get_meta("mp_sid")) == sid:
+		_mine.erase(sid)
+		_sent.erase(sid)
+	for key in ["mp_sid", "mp_gid", "mp_ghost"]:
+		if b.has_meta(key):
+			b.remove_meta(key)
+	for pid in _hands:
+		(_hands[pid] as Array).erase(b)
+	mp._rx_straw_board.rpc_id(1, sid, (b as Node3D).global_position)
+	call_deferred("_drop_row", c[0], int(c[1]), sid)
+	return true
+
+
+func _drop_row(belt: Variant, q: int, sid: int) -> void:
+	var gone := false
+	var run: Variant = (belt as Object).get("run") if belt is Object and is_instance_valid(belt) else null
+	if q >= 0 and run is Object and (run as Object).has_method("remove_at"):
+		var f := int(run.first())
+		for i in range(f + int(run.count()) - 1, f - 1, -1):
+			if int(run.seq_of(i)) == q:
+				run.remove_at(i)
+				gone = true
+				break
+	if DIAG:
+		mp.trace.note("straw %d caught by %s: on the host now, own row %d removed=%s" % [sid, belt, q, gone])
+
+
+func _diag_metas(b: Node) -> String:
+	var out := PackedStringArray()
+	for k in ["belt_glide", "belt_rider", "machine_claim", "tuft_glide", "clump"]:
+		if b.has_meta(k):
+			out.append("%s=%s" % [k, b.get_meta(k)])
+	var gl: Variant = live.call("gliding_count") if live != null and live.has_method("gliding_count") else "?"
+	return "metas[%s] gliding=%s" % [", ".join(out), gl]
 
 
 # Host only (GitHub #17). A guest's belt took one of the guest's straws at

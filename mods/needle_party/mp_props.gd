@@ -220,7 +220,9 @@ static func _is_a(o: Variant, cname: String) -> bool:
 func _restore_floor_cap() -> void:
 	if _cap_was == null:
 		return
-	var cfg := get_node_or_null("/root/Cfg")
+	# (shutdown as the game quits: we are out of the tree, so no absolute path)
+	var ml := Engine.get_main_loop()
+	var cfg: Node = (ml as SceneTree).root.get_node_or_null("Cfg") if ml is SceneTree else null
 	if cfg != null:
 		cfg.set("prop_cap", _cap_was)
 	_cap_was = null

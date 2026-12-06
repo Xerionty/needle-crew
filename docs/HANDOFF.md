@@ -13,7 +13,7 @@ custom build). It is a fork of **NEEDLE PARTY 1.3.1** by Luna and Lolfa (MIT). T
   anyone continuing NEEDLE PARTY.
 - Directory write-up: draft PR #470 on `cranebeaker/coop-anything` (branch `game/find-the-needle`
   of `Xerionty/coop-anything`). That repo's `AGENTS.md` rules apply.
-- Current version 1.0.2: no telemetry, guest backups + restore, start playing from the panel
+- Current version 1.0.3 (guest belt hay fix; 1.0.2 before it): no telemetry, guest backups + restore, start playing from the panel
   (CONTINUE / LOAD GAME / NEW GAME after CREATE GAME), lobby card in the main menu, player list
   bottom right in the world, installer banner "made by HyperVize".
 
@@ -51,47 +51,30 @@ custom build). It is a fork of **NEEDLE PARTY 1.3.1** by Luna and Lolfa (MIT). T
   error set with upstream's, since the game's autoloads (SaveManager, GameState, Loading, Audio,
   Cfg, ...) are unknown outside the game. Warning "inferred from a Variant" counts as an error there.
 
-## Bug 1 (gameplay): a guest's hay on a belt vanishes
+## Bug 1 (gameplay): a guest's hay on a belt vanished: FIXED (branch `fix/guest-belt-hay`)
 
-**Seen:** the guest (friend, OneTrickTony) puts loose hay on a conveyor: it does not show and is
-never collected. The host's hay on belts works. Owner says "conveyor", likely the sell stand's own
-intake belt (`HaySellingStand._belt`) in a fresh game, possibly placed conveyors too: unknown.
+Found with `dev/mp_belttest.gd` (4 rounds: guest drops 15 straws with the host 28 m away,
+with the host 5 m away, the host drops 15, the guest drops 15 with its belt replay off; each
+side logs its own stand's sales and the shared hay_sold). Results of the runs are in
+`D:\FTN-coop-test\runs\belt*`.
 
-**Evidence** (owner's logs from that session, both PCs on NEEDLE CREW 1.0.2, game build 27187539):
-- Host `mp_trace.log`: zero `rx straw_board` from the guest all session; repeated
-  `straw_del=15` (19 times) and smaller deletes coming from the guest. `rx market_sale` from the
-  guest about 40 times (his sales do reach the host). No mod errors on either side.
-- Guest `godot.log`: no script errors; belt smooth/replay probation passed on build 27187539.
-- API diff V19.16 to V19.17: only CrashReport changed. `LiveStrandManager._stand_belt_under(b)`
-  and `strand_load()` exist in both. So this is probably not the update.
-
-**Code path** (`mods/needle_party/mp_strands.gd`, from NEEDLE PARTY 1.1.7, GitHub #17): when a
-guest-owned straw leaves the tree, `_on_body_left` asks `_belt_under(b)`
-(= `live._stand_belt_under(b)`). With a belt and `strand_load()`, it queues
-`[sid, pos, belt, load_before]`; `_check_belt_takes` runs **one frame later** and sends
-`_rx_straw_board` to the host only if `strand_load()` went up, else `_rx_straw_del`. Without a
-belt it sends `_rx_straw_del` right away. All of the guest's handfuls ended as deletes.
-
-**Hypotheses, not tested yet:**
-1. `_stand_belt_under` returns null for these straws (wrong belt type, or the body is no longer
-   over the belt at `tree_exiting`), so the delete happens right away.
-2. The belt counts the straw later than one frame (the game glides straws onto belts:
-   `glide_into_riding`, `_tick_belt_glide`), so the one-frame check reads "not taken".
-3. On a guest the belt never takes it (its belts mirror the host's; see `mp_belts.gd` replay).
-
-**Diagnostics prepared (branch `wip/guest-belt-diag`, not on main):**
-- `mp_strands.gd` notes each guest decision in `mp_trace`: `straw <sid> left: belt=... has_load=...`
-  (case 1) and `straw <sid> on belt ...: load A -> B, took=...` (case 2).
-- `dev/mp_belttest.gd`: host starts a fresh pile, guest joins, guest spawns 15 straws
-  (`live.spawn(pos, Basis(), Vector3.ZERO, Color(1,1,1), false)`) above
-  `stand.belt_entry_point()`. Writes `duo_sync/belt_<role>.txt` with money and the stand's
-  `_scale_strands` before and after. Not run yet (the owner was playing).
-
-**Next steps:** run `mp_belttest.gd` with the diag `mp_strands.gd` (both from the branch). Read the
-guest's `mp_trace_guest.log` and `belt_*.txt`, then fix by the case found. For case 2, wait several
-frames (for example up to about 1 s) before deciding. Watch for duplicated hay: a straw scooped off
-a belt must stay gone. Also test a placed conveyor, not only the stand's belt. Then a test that
-asserts the host gets `straw_board` and sells the guest's hay.
+- A guest's straw is only tracked within `RANGE` (26 m) of another player; untracked ones were
+  never handed over at all.
+- Tracked ones: the guest's belt only mirrors the host's, so `strand_load()` never rose (it is
+  also a fraction, 0.2258, which `int()` made 0) and every straw was deleted.
+- Fix (`mp_strands.gd`): the guest listens to every belt's `caught` (`BeltPath._live`); a caught
+  straw (tracked or not) is handed to the host (`_rx_straw_board`) as it leaves the tree, and the
+  guest's own row of it is taken off a frame later. Taking the row off at the catch made the belt
+  catch the straw again and again (15 straws became 148 boards): never do that.
+- Second bug found on the way (older than this): the guest's own stand now and then sold hay that
+  reached it (its own rows, and the host's replayed rows too), and the money went to the host as
+  more money: paid twice. Fix (`mp_machines.gd`, `_on_guest_stand_sold`): a hay sale at a
+  guest's stand is taken back at once (money, money_earned, hay_sold, market noted).
+- Two clean runs in a row after the fix: shared hay_sold equal to the host stand's sales in
+  every round, no script errors.
+- Still open: the guest's market sometimes echoes the host's sales back as `market_sale` (about
+  once per run; prices only, not money). The guest's stand still plays its own sale effect for a
+  taken-back sale (visual only).
 
 ## Bug 2 (cosmetic): the sell stand on a guest
 
@@ -118,9 +101,8 @@ fresh pile with a guest sale (combine with the belt test).
 
 ## Smaller items
 
-- The panel header still lists "F11 bug"; in NEEDLE CREW F11 cannot send reports (no logs). Remove
-  the hint or make F11 save a local bug bundle.
-- Release v1.0.2 may still need publishing on GitHub (the session could not create releases or
+- F11 hint: removed from the panel header and the public lobby text (in `fix/guest-belt-hay`).
+- Releases v1.0.2 and v1.0.3 may still need publishing on GitHub (the session could not create releases or
   push tags). Zip: build like `scripts/build_release.ps1` does, with CRLF line endings and the BOM
   on `install.ps1` kept.
 - Not tested yet: two PCs over Steam relay beyond tonight's session, more than two players, long
