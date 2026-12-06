@@ -2523,6 +2523,7 @@ func refresh() -> void:
 			_roster_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 			_roster.add_theme_font_size_override("normal_font_size", 16)
 			_roster.custom_minimum_size.x = 284
+			_pin_roster(false)
 			for id in mp.players:
 				var p: Dictionary = mp.players[id]
 				rl.append("[right][color=#%s]●[/color] %s[/right]" % [(p["color"] as Color).to_html(false), _esc(str(p["name"]))])
@@ -2531,6 +2532,7 @@ func refresh() -> void:
 			_roster_box.add_theme_stylebox_override("panel", _lobby_sb)
 			_roster.add_theme_font_size_override("normal_font_size", 22)
 			_roster.custom_minimum_size.x = 420
+			_pin_roster(true)
 			rl.append("[right][color=#%s]%s · %d[/color][/right]" % [COL_TITLE.to_html(false),
 				mp.t_or("lobby_title", "NEEDLE CREW LOBBY"), mp.players.size()])
 			for id in mp.players:
@@ -2551,7 +2553,7 @@ func refresh() -> void:
 			if _continue_slot >= 0:
 				var sm: Variant = SaveManager.call("slot_summary", _continue_slot)
 				var nm := str((sm as Dictionary).get("name", "")) if sm is Dictionary else ""
-				_continue_btn.text = mp.t_or("play_continue", "CONTINUE: %s") % (nm.to_upper().substr(0, 22) if nm != "" else mp.t_or("play_save_n", "SAVE %d") % _continue_slot)
+				_continue_btn.text = mp.t_or("play_continue", "CONTINUE: %s") % (nm.to_upper().substr(0, 22) if nm != "" else mp.t_or("play_slot_n", "SLOT %d") % (_continue_slot + 1))  # the game counts slots from 1
 			_continue_btn.visible = _continue_slot >= 0
 	_update_manage()
 	_update_wait()  # sets both its own visibility and the roster's
@@ -2724,3 +2726,16 @@ func _game_menu_button(which: String) -> Button:
 			return b
 	var i := 1 if which == "load" else 0
 	return buttons[i] if buttons.size() > i else null
+
+
+# In the world the list sits bottom right (the game's HUD fills the top right). In the main menu the
+# lobby card goes top right instead: the menu has its OFFICIAL LINKS buttons in the bottom right.
+func _pin_roster(top: bool) -> void:
+	if _roster_box == null:
+		return
+	var a := 0.0 if top else 1.0
+	_roster_box.anchor_top = a
+	_roster_box.anchor_bottom = a
+	_roster_box.grow_vertical = Control.GROW_DIRECTION_END if top else Control.GROW_DIRECTION_BEGIN
+	_roster_box.offset_top = 90.0 if top else -24.0
+	_roster_box.offset_bottom = 90.0 if top else -24.0
