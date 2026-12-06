@@ -13,7 +13,7 @@ custom build). It is a fork of **NEEDLE PARTY 1.3.1** by Luna and Lolfa (MIT). T
   anyone continuing NEEDLE PARTY.
 - Directory write-up: draft PR #470 on `cranebeaker/coop-anything` (branch `game/find-the-needle`
   of `Xerionty/coop-anything`). That repo's `AGENTS.md` rules apply.
-- Current version 1.0.2: no telemetry, guest backups + restore, start playing from the panel
+- Current version 1.0.3 (guest belt hay fix; 1.0.2 before it): no telemetry, guest backups + restore, start playing from the panel
   (CONTINUE / LOAD GAME / NEW GAME after CREATE GAME), lobby card in the main menu, player list
   bottom right in the world, installer banner "made by HyperVize".
 
@@ -102,7 +102,7 @@ fresh pile with a guest sale (combine with the belt test).
 ## Smaller items
 
 - F11 hint: removed from the panel header and the public lobby text (in `fix/guest-belt-hay`).
-- Release v1.0.2 may still need publishing on GitHub (the session could not create releases or
+- Releases v1.0.2 and v1.0.3 may still need publishing on GitHub (the session could not create releases or
   push tags). Zip: build like `scripts/build_release.ps1` does, with CRLF line endings and the BOM
   on `install.ps1` kept.
 - Not tested yet: two PCs over Steam relay beyond tonight's session, more than two players, long

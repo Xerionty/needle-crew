@@ -1,6 +1,6 @@
 # Changelog (NEEDLE CREW)
 
-## Unreleased
+## 1.0.3 (6 December 2026)
 - Fixed: hay a guest put on a belt vanished and was never sold. The guest's belt only mirrors the
   host's, so the old check (wait one frame for the belt's straw count to go up) never saw it go up
   and deleted every straw. A guest's straw that a belt catches now goes to the host's belt and is
