@@ -39,7 +39,7 @@ func start(url: String, tag: String, digest: String) -> void:
 		_http.download_file = NEW_ZIP
 		add_child(_http)
 		_http.request_completed.connect(_on_downloaded)
-	if _http.request(url, ["User-Agent: NeedleParty-mod"]) != OK:
+	if _http.request(url, ["User-Agent: NeedleCrew-mod"]) != OK:
 		_failed("could not start the download")
 		return
 	mp.ui.refresh()

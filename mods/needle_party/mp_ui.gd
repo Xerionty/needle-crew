@@ -943,7 +943,7 @@ func _server_card(r: Dictionary) -> Control:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 8)
 	text.add_child(top)
-	var shown: String = str(r["name"]) if str(r["name"]) != "" else mp.t_or("server_default", "NEEDLE PARTY server")
+	var shown: String = str(r["name"]) if str(r["name"]) != "" else mp.t_or("server_default", "NEEDLE CREW server")
 	var title := _label(shown, 17, COL_TEXT)
 	title.clip_text = true
 	title.custom_minimum_size = Vector2(120, 0)

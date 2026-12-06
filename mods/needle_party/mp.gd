@@ -4,16 +4,16 @@
 # hand-off and every RPC. Per-world syncing lives in mp_world.gd.
 extends Node
 
-const VERSION := "1.3.1"  # full game (app 5160800); older versions are refused at the hello
+const VERSION := "1.0.0"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
 # Raised whenever what travels between PCs changes, also between test builds of one
 # version: two TEST zips of 1.2.19 both said "1.2.19", a guest on the newer one waited for
 # belt messages the older host never sent, and every belt jammed. Host and guest must match.
 const PROTOCOL := 13
-const WIRE_VERSION := VERSION + "p13"  # keep in step with PROTOCOL
+const WIRE_VERSION := "crew-" + VERSION + "p13"  # keep in step with PROTOCOL
 # Public servers (the PUBLIC SERVERS tab, mp_ui._build_servers): off for now. The code
 # stays; set this to true to bring the tab and public lobbies back.
 const PUBLIC_SERVERS := true
-const CREDIT := "made by Luna and Lolfa"
+const CREDIT := "NEEDLE CREW, based on NEEDLE PARTY by Luna and Lolfa"
 const DEFAULT_PORT := 7777
 const MAX_PEERS := 8  # players in a session, host included (Steam counts the same way)
 const WORLD_CHUNK := 60000
@@ -114,12 +114,8 @@ func _ready() -> void:
 		report.mp = self
 		reporter = report
 		add_child(report)
-	else:
-		# anonymous logs: only in a release, and see the switch below
-		var logs: Node = load(base_dir + "/mp_logs.gd").new()
-		logs.mp = self
-		reporter = logs
-		add_child(logs)
+	# NEEDLE CREW: no anonymous logs. Nothing about a session leaves the players' PCs; problems
+	# are reported by sending mp_trace.log and godot.log by hand (see docs/README.txt).
 	updater = load(base_dir + "/mp_update.gd").new()
 	updater.mp = self
 	add_child(updater)
@@ -142,8 +138,8 @@ func _ready() -> void:
 # Once per start: ask GitHub for the latest release. If it is newer than this
 # copy, the panel shows a button that opens the download page. Nothing is
 # downloaded or installed by the mod itself.
-const RELEASES_API := "https://api.github.com/repos/Luna7070/needle-party/releases/latest"
-const RELEASES_PAGE := "https://github.com/Luna7070/needle-party/releases/latest"
+const RELEASES_API := "https://api.github.com/repos/Xerionty/needle-crew/releases/latest"
+const RELEASES_PAGE := "https://github.com/Xerionty/needle-crew/releases/latest"
 var latest_version := ""   # set when a newer release exists
 var latest_zip := ""       # its download, for the UPDATE NOW button
 var latest_digest := ""
@@ -167,13 +163,13 @@ func _check_for_update() -> void:
 			var assets: Variant = (data as Dictionary).get("assets")
 			if assets is Array:
 				for a in assets:
-					if a is Dictionary and str(a.get("name", "")) == "NeedleParty-%s.zip" % tag:
+					if a is Dictionary and str(a.get("name", "")) == "NeedleCrew-%s.zip" % tag:
 						latest_zip = str(a.get("browser_download_url", ""))
 						latest_digest = str(a.get("digest", ""))
 			print("[MPMod] update available: %s (this is %s)" % [tag, VERSION])
-			ui.notify(t_or("update_note", "NEEDLE PARTY %s is out - F9 to get it") % tag)
+			ui.notify(t_or("update_note", "NEEDLE CREW %s is out - F9 to get it") % tag)
 			ui.refresh())
-	http.request(RELEASES_API, ["User-Agent: NeedleParty-mod", "Accept: application/vnd.github+json"])
+	http.request(RELEASES_API, ["User-Agent: NeedleCrew-mod", "Accept: application/vnd.github+json"])
 
 
 # "1.10.0" is newer than "1.9.2"; anything not a plain number counts as 0
@@ -509,7 +505,7 @@ func host_public(server_name: String) -> bool:
 		_next_public = {}
 		return host_steam()  # switched off: a normal friends-only game
 	var shown := server_name.strip_edges().substr(0, 32)
-	_next_public = {"np": "1", "np_ver": VERSION, "np_name": shown if shown != "" else t_or("server_default", "NEEDLE PARTY server")}
+	_next_public = {"np": "1", "np_ver": VERSION, "np_name": shown if shown != "" else t_or("server_default", "NEEDLE CREW server")}
 	return host_steam()
 
 
@@ -658,7 +654,7 @@ const INVITE_KEEP_MS := 120000
 func _on_invite_received(inviter: int, lobby_id: int) -> void:
 	var who: String = steam.name_of(inviter)
 	pending_invite = {"lobby": lobby_id, "from": inviter, "name": who, "at": Time.get_ticks_msec()}
-	ui.notify(t_or("invite_got", "%s invited you to NEEDLE PARTY!  Press F10 to join") % who)
+	ui.notify(t_or("invite_got", "%s invited you to NEEDLE CREW!  Press F10 to join") % who)
 	ui.refresh()
 
 
