@@ -371,6 +371,7 @@ func _rescan() -> void:
 					_watch_sales(s as Node)
 				else:
 					_note_stand(s as Node)
+					_watch_guest_sales(s as Node)
 	_rescan_mixed(ws)
 	_rescan_deco(ws, groups + SETTINGS_ONLY + MIXED_GROUPS)
 	_refresh_parts()
@@ -3241,6 +3242,43 @@ func _apply_stand(n: Node, f: String, v: Variant) -> void:
 	n.call("_celebrate", amount, 0, bool(v[2]), bool(v[3]), bool(v[4]))
 	for p in keep:
 		n.set(p, keep[p])
+
+
+# (2026-12-06) Guest: hay is sold on the host only, yet the guest's stand now and then
+# sold hay that reached it too (its belt's own rows, or the host's rows replayed onto it),
+# and that money went to the host as more money: in a test the guest's stand sold 13 strands
+# of the host's own 15 (paid twice), and 42 of a guest's 15 with its belt replay off. The
+# host sells every guest's hay (mp_strands hands it over), so a hay sale here is taken back
+# at once, before the next state delta: money, money earned and hay sold, and the market's
+# count (else it went to the host as a sale too). Items sold here (no strands) stay.
+var _guest_sales_watched := {}  # guest: stand instance id -> true
+var guest_sales_undone := 0      # counter (tests)
+
+func _watch_guest_sales(s: Node) -> void:
+	var id := s.get_instance_id()
+	if _guest_sales_watched.has(id) or not s.has_signal("sold"):
+		return
+	_guest_sales_watched[id] = true
+	s.connect("sold", _on_guest_stand_sold)
+
+
+func _on_guest_stand_sold(strands: Variant, amount: Variant) -> void:
+	if mp == null or mp.is_host or not mp.active() or float(strands) <= 0.0:
+		return
+	var a := float(amount)
+	GameState.money -= a
+	if "money_earned" in GameState:
+		GameState.money_earned -= a
+	if "hay_sold" in GameState:
+		GameState.hay_sold -= float(strands)
+	if GameState.has_signal("money_changed"):
+		GameState.money_changed.emit(GameState.money)
+	var ts: Variant = mp.world_sync.get("tables_sync") if mp.world_sync != null else null
+	if ts != null and is_instance_valid(ts) and ts.has_method("_note_market"):
+		ts.call("_note_market")
+		ts.call_deferred("_note_market")  # the game may count the market after `sold`
+	guest_sales_undone += 1
+	mp.trace.note_once("guest stand sale taken back (%s strands, $%s): the host sells the hay" % [strands, a])
 
 
 func _sale_near(n: Node) -> bool:
