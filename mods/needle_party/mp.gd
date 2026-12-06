@@ -2090,12 +2090,15 @@ const BACKUP_KEEP := 5
 var backups_on := true
 var last_backup := ""      # path of the newest backup this run, for the panel
 var _backup_t := 0.0
+var _backup_host := ""     # the host's name, kept: it leaves the player list before host_left
 
 
 func _backup_tick(delta: float) -> void:
 	if is_host or phase != Phase.IN_WORLD or world_sync == null or not backups_on:
 		_backup_t = 0.0
 		return
+	if players.has(1):
+		_backup_host = player_name(1)
 	_backup_t += delta
 	if _backup_t >= BACKUP_EVERY:
 		_backup_t = 0.0
@@ -2106,11 +2109,14 @@ func _backup_tick(delta: float) -> void:
 func backup_world(why: String) -> String:
 	if is_host or not backups_on or world_sync == null or not is_instance_valid(world_sync.world):
 		return ""
-	var payload: Variant = world_sync.build_payload(multiplayer.get_unique_id())
+	# the id is not used by build_payload; after a disconnect there is none to ask for
+	var payload: Variant = world_sync.build_payload(0)
 	if not (payload is Dictionary):
 		trace.note("backup (%s): no world to keep" % why)
 		return ""
-	var host := player_name(1)
+	var host := player_name(1) if players.has(1) else _backup_host
+	if host == "":
+		host = t_or("backup_host_unknown", "host")
 	if payload.has("meta") and payload["meta"] is Dictionary:
 		payload["meta"]["name"] = "Co-op backup (%s)" % host
 	DirAccess.make_dir_recursive_absolute(BACKUP_DIR)
