@@ -28,6 +28,6 @@ Keys, playing and troubleshooting: see [docs/README.txt](docs/README.txt).
 
 ## Credits
 
-NEEDLE PARTY by Luna and Lolfa (MIT), based on [AleDev11's co-op mod](https://github.com/AleDev11/FindTheNeedle-Coop-Mod)
+NEEDLE CREW by HyperVize. NEEDLE PARTY by Luna and Lolfa (MIT), based on [AleDev11's co-op mod](https://github.com/AleDev11/FindTheNeedle-Coop-Mod)
 (MIT), with ideas from xRangerDE's *Multiplayer Enhanced* (MIT). Farmer model by Quaternius (CC0).
 Unofficial mod, not affiliated with FindTheNeedleDev. MIT licence, see [LICENSE](LICENSE).

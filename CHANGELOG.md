@@ -1,5 +1,12 @@
 # Changelog (NEEDLE CREW)
 
+## 1.0.2 (6 December 2026)
+- Start playing from the panel: after CREATE GAME in the main menu, the panel offers CONTINUE
+  (your newest save), LOAD GAME and NEW GAME, so there is no need to close it and find the menu.
+- The lobby is readable in the main menu: the corner shows a card with everyone's name, where they
+  are and what to do next. In the world it stays the small list in the bottom right.
+- Installer: NEEDLE CREW banner, credits fit in their box, made by HyperVize.
+
 ## 1.0.1 (6 December 2026)
 - The player list in the corner moved from the top right to the bottom right. At the top right it
   covered the game's own HUD (the pill under the income and the belts-full warning) on game 19.x.

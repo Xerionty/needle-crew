@@ -77,6 +77,13 @@ var _feed: VBoxContainer
 var _chat_box: PanelContainer
 var _chat_edit: LineEdit
 var _roster: RichTextLabel
+var _roster_box: PanelContainer
+var _lobby_sb: StyleBoxFlat
+var _play_box: VBoxContainer
+var _play_label: Label
+var _continue_btn: Button
+var _continue_slot := -1
+var _menu_node: Node = null
 var _roster_on := false
 var _mouse_was_captured := false
 
@@ -575,6 +582,20 @@ func _build_panel() -> void:
 	srow.add_child(_steam_host_btn)
 	srow.add_child(_invite_btn)
 	v.add_child(srow)
+	# NEEDLE CREW: right after CREATE GAME in the main menu, start playing from here
+	_play_box = VBoxContainer.new()
+	_play_box.add_theme_constant_override("separation", 6)
+	_play_box.visible = false
+	_play_label = _label("", 15, COL_TITLE, true)
+	_play_box.add_child(_play_label)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 10)
+	_continue_btn = _button("", _on_continue, true)
+	prow.add_child(_continue_btn)
+	prow.add_child(_button(mp.t_or("play_load", "LOAD GAME"), func() -> void: _press_menu("load")))
+	prow.add_child(_button(mp.t_or("play_new", "NEW GAME"), func() -> void: _press_menu("new")))
+	_play_box.add_child(prow)
+	v.add_child(_play_box)
 	# an invite somebody sent us, waiting for an answer
 	_join_invite_btn = _button("", _on_join_invite, true)
 	_join_invite_btn.visible = false
@@ -1113,17 +1134,31 @@ func _build_roster() -> void:
 	_roster.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	# NEEDLE CREW: bottom right, growing upwards. At the top right it sat on the game's own HUD
 	# (money, income, the pills under them, the belts-full warning) from game 19.x on.
-	_roster.anchor_left = 1.0
-	_roster.anchor_right = 1.0
-	_roster.anchor_top = 1.0
-	_roster.anchor_bottom = 1.0
-	_roster.offset_left = -300
-	_roster.offset_right = -16
-	_roster.offset_top = -24
-	_roster.offset_bottom = -24
-	_roster.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_roster.custom_minimum_size = Vector2(284, 0)
 	_roster.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(_roster)
+	# the box around it: sized by its content (padding included), pinned to the bottom right
+	_roster_box = PanelContainer.new()
+	_roster_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roster_box.anchor_left = 1.0
+	_roster_box.anchor_right = 1.0
+	_roster_box.anchor_top = 1.0
+	_roster_box.anchor_bottom = 1.0
+	_roster_box.offset_right = -16
+	_roster_box.offset_bottom = -24
+	_roster_box.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_roster_box.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_roster_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	# in the main menu the same corner shows a lobby card: dark, padded, bigger (see refresh)
+	_lobby_sb = StyleBoxFlat.new()
+	_lobby_sb.bg_color = Color(0.07, 0.065, 0.06, 0.88)
+	_lobby_sb.set_border_width_all(1)
+	_lobby_sb.border_color = COL_TITLE
+	_lobby_sb.content_margin_left = 18
+	_lobby_sb.content_margin_right = 18
+	_lobby_sb.content_margin_top = 12
+	_lobby_sb.content_margin_bottom = 14
+	_roster_box.add_child(_roster)
+	add_child(_roster_box)
 
 
 # Looks like the lobby's rename field: dark, square, a gold hairline, with the
@@ -2326,7 +2361,7 @@ func _update_wait() -> void:
 	_wait.visible = up
 	if _roster != null:
 		# one place at a time: the card already says who we are waiting for
-		_roster.visible = _roster_on and not up
+		_roster_box.visible = _roster_on and not up
 
 
 func _write_wait(step: int, pct: int, host: String) -> void:
@@ -2484,10 +2519,40 @@ func refresh() -> void:
 	_roster_on = on and mp.players.size() > 0
 	if _roster_on:
 		var rl := PackedStringArray()
-		for id in mp.players:
-			var p: Dictionary = mp.players[id]
-			rl.append("[right][color=#%s]●[/color] %s[/right]" % [(p["color"] as Color).to_html(false), _esc(str(p["name"]))])
+		if mp.in_world():
+			_roster_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+			_roster.add_theme_font_size_override("normal_font_size", 16)
+			_roster.custom_minimum_size.x = 284
+			for id in mp.players:
+				var p: Dictionary = mp.players[id]
+				rl.append("[right][color=#%s]●[/color] %s[/right]" % [(p["color"] as Color).to_html(false), _esc(str(p["name"]))])
+		else:
+			# NEEDLE CREW: the lobby, readable from the main menu
+			_roster_box.add_theme_stylebox_override("panel", _lobby_sb)
+			_roster.add_theme_font_size_override("normal_font_size", 22)
+			_roster.custom_minimum_size.x = 420
+			rl.append("[right][color=#%s]%s · %d[/color][/right]" % [COL_TITLE.to_html(false),
+				mp.t_or("lobby_title", "NEEDLE CREW LOBBY"), mp.players.size()])
+			for id in mp.players:
+				var p: Dictionary = mp.players[id]
+				var st: String = str({"world": mp.t("state_world"), "loading": mp.t("state_loading"), "lobby": mp.t("state_lobby"), "menu": mp.t("state_menu")}.get(str(p.get("state", "")), ""))
+				rl.append("[right][color=#%s]●[/color] %s%s  [color=#8a8f99]%s[/color][/right]" % [
+					(p["color"] as Color).to_html(false), _esc(str(p["name"])),
+					mp.t("host_suffix") if int(id) == 1 else "", st])
+			var hint: String = mp.t_or("lobby_hint_host", "F9: start or load a game, friends join you in it") if mp.is_host \
+				else mp.t_or("lobby_hint_guest", "Waiting for the host to start a game")
+			rl.append("[right][font_size=16][color=#8a8f99]%s[/color][/font_size][/right]" % hint)
 		_roster.text = "\n".join(rl)
+	if _play_box != null:
+		_play_box.visible = mp.active() and mp.is_host and not mp.in_world() and mp.phase != mp.Phase.LOADING
+		if _play_box.visible:
+			_play_label.text = mp.t_or("play_now", "Your lobby is open. Start playing; friends can join any time:")
+			_continue_slot = _newest_save()
+			if _continue_slot >= 0:
+				var sm: Variant = SaveManager.call("slot_summary", _continue_slot)
+				var nm := str((sm as Dictionary).get("name", "")) if sm is Dictionary else ""
+				_continue_btn.text = mp.t_or("play_continue", "CONTINUE: %s") % (nm.to_upper().substr(0, 22) if nm != "" else mp.t_or("play_save_n", "SAVE %d") % _continue_slot)
+			_continue_btn.visible = _continue_slot >= 0
 	_update_manage()
 	_update_wait()  # sets both its own visibility and the roster's
 
@@ -2495,6 +2560,7 @@ func refresh() -> void:
 # ---------------------------------------------------------------- main menu
 
 func hook_menu(menu: Node) -> void:
+	_menu_node = menu
 	for i in 120:
 		var b := _find_mp_button(menu)
 		if b != null:
@@ -2593,3 +2659,68 @@ func _find_mp_button(n: Node) -> Button:
 			return c
 		stack.append_array(c.get_children())
 	return null
+
+
+# ---------------------------------------------------------------- start playing (NEEDLE CREW)
+# After CREATE GAME in the main menu the host used to have to close the panel and find NEW GAME or
+# LOAD GAME on their own. The panel now offers CONTINUE (newest save), LOAD GAME and NEW GAME.
+
+# The readable save with the newest saved_at, or -1.
+func _newest_save() -> int:
+	if not SaveManager.has_method("existing_slots") or not SaveManager.has_method("slot_summary"):
+		return -1
+	var best := -1
+	var best_at := -1
+	for s in SaveManager.call("existing_slots"):
+		var sm: Variant = SaveManager.call("slot_summary", int(s))
+		if not (sm is Dictionary) or not bool((sm as Dictionary).get("readable", false)):
+			continue
+		var at := int((sm as Dictionary).get("saved_at", 0))
+		if at > best_at:
+			best_at = at
+			best = int(s)
+	return best
+
+
+# Loads the newest save the way the game's own loader does (the same calls a guest uses).
+func _on_continue() -> void:
+	if _continue_slot < 0 or not mp.active() or not mp.is_host or mp.in_world():
+		return
+	Audio.play("ui_open")
+	close_panel()
+	SaveManager.call("use_player_saves")
+	SaveManager.block_save = false
+	SaveManager.begin_load(_continue_slot)
+	Loading.show_screen("FIND THE NEEDLE", "")
+	Loading.enter_scene(mp.GAME_SCENE)
+
+
+# Presses the game's own NEW GAME or LOAD GAME button, so its own screens and checks run.
+func _press_menu(which: String) -> void:
+	var b := _game_menu_button(which)
+	if b == null:
+		notify(mp.t_or("play_menu_missing", "Close this panel and use the game's menu."))
+		return
+	close_panel()
+	b.pressed.emit()
+
+
+func _game_menu_button(which: String) -> Button:
+	if _menu_node == null or not is_instance_valid(_menu_node):
+		return null
+	var ours := _find_mp_button(_menu_node)
+	var list: Node = ours.get_parent() if ours != null else null
+	if list == null:
+		return null
+	var buttons: Array[Button] = []
+	for c in list.get_children():
+		if c is Button and c != ours and (c as Button).is_visible_in_tree() and not (c as Button).disabled:
+			buttons.append(c)
+	# by its text first (any language that keeps the English word), else by place in the list:
+	# the game lists NEW GAME first and LOAD GAME second
+	var word := "LOAD" if which == "load" else "NEW"
+	for b in buttons:
+		if b.text.to_upper().contains(word):
+			return b
+	var i := 1 if which == "load" else 0
+	return buttons[i] if buttons.size() > i else null

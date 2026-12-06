@@ -79,7 +79,7 @@ Send these two files (from the PC that had the problem):
 
 CREDITS
 -------
-NEEDLE CREW ............. fork of NEEDLE PARTY (no logs, guest backups)
+NEEDLE CREW ............. HyperVize (fork of NEEDLE PARTY: no logs, guest backups)
 NEEDLE PARTY ............ Luna and Lolfa (vibecoded with an AI assistant)
 Original co-op mod ...... AleDev11, anxo0 and contributors (MIT)
 Performance ideas ....... xRangerDE, Multiplayer Enhanced (MIT)

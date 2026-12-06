@@ -21,6 +21,12 @@ $Autoload  = 'MPMod="*mods/needle_party/mp.gd"'
 $AppId     = "5160800"
 $Here      = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Src       = Join-Path (Split-Path -Parent $Here) "mods\$ModName"
+# the version comes from the mod itself, so the texts below never go stale
+$ModVersion = "?"
+try {
+    $vm = Select-String -LiteralPath (Join-Path $Src "mp.gd") -Pattern 'const VERSION := "([^"]+)"' | Select-Object -First 1
+    if ($vm) { $ModVersion = $vm.Matches[0].Groups[1].Value }
+} catch {}
 # (2026-11-15) Smart App Control / WDAC machines run this script in Constrained Language Mode: no
 # .NET objects or methods. Every such step has a plain PowerShell fallback (see Read-Lines / Write-Text).
 $Utf8      = $null
@@ -73,20 +79,25 @@ function Show-Banner {
         '     ██║╚██╗██║██╔══╝  ██╔══╝  ██║  ██║██║     ██╔══╝  ',
         '     ██║ ╚████║███████╗███████╗██████╔╝███████╗███████╗',
         '     ╚═╝  ╚═══╝╚══════╝╚══════╝╚═════╝ ╚══════╝╚══════╝',
-        '            ██████╗  █████╗ ██████╗ ████████╗██╗   ██╗',
-        '            ██╔══██╗██╔══██╗██╔══██╗╚══██╔══╝╚██╗ ██╔╝',
-        '            ██████╔╝███████║██████╔╝   ██║    ╚████╔╝ ',
-        '            ██╔═══╝ ██╔══██║██╔══██╗   ██║     ╚██╔╝  ',
-        '            ██║     ██║  ██║██║  ██║   ██║      ██║   ',
-        '            ╚═╝     ╚═╝  ╚═╝╚═╝  ╚═╝   ╚═╝      ╚═╝   '
+        '               ██████╗██████╗ ███████╗██╗    ██╗',
+        '              ██╔════╝██╔══██╗██╔════╝██║    ██║',
+        '              ██║     ██████╔╝█████╗  ██║ █╗ ██║',
+        '              ██║     ██╔══██╗██╔══╝  ██║███╗██║',
+        '              ╚██████╗██║  ██║███████╗╚███╔███╔╝',
+        '               ╚═════╝╚═╝  ╚═╝╚══════╝ ╚══╝╚══╝ '
     ) @("Yellow", "Yellow", "Yellow", "DarkYellow", "DarkYellow", "DarkGray", "White", "White", "Yellow", "Yellow", "DarkYellow", "DarkGray")
     Say ""
 }
 
-function Show-Title($top, $bottom) {
+# A box 66 wide: the first line bright, the rest dimmer, each centred and cut to fit.
+function Show-Title([string[]]$lines) {
     Say "  ╔══════════════════════════════════════════════════════════════════╗" "Yellow"
-    Say ("  ║" + $top.PadLeft(33 + [int]($top.Length / 2)).PadRight(66) + "║") "Yellow"
-    Say ("  ║" + $bottom.PadLeft(33 + [int]($bottom.Length / 2)).PadRight(66) + "║") "DarkYellow"
+    $first = $true
+    foreach ($t in $lines) {
+        if ($t.Length -gt 64) { $t = $t.Substring(0, 64) }
+        Say ("  ║" + $t.PadLeft(33 + [int]($t.Length / 2)).PadRight(66) + "║") $(if ($first) { "Yellow" } else { "DarkYellow" })
+        $first = $false
+    }
     Say "  ╚══════════════════════════════════════════════════════════════════╝" "Yellow"
     Say ""
 }
@@ -215,7 +226,7 @@ function Write-Cfg($sections, $path) {
 
 # ---------------------------------------------------------------- main
 Show-Banner
-Show-Title "NEEDLE CREW  v1.0.1  -  co-op for Find The Needle" "based on NEEDLE PARTY by Luna and Lolfa and AleDev11's co-op mod (MIT)"
+Show-Title @("NEEDLE CREW  v$ModVersion  -  co-op for Find The Needle", "made by HyperVize", "based on NEEDLE PARTY by Luna and Lolfa", "and AleDev11's co-op mod (MIT)")
 
 $game = Find-Game
 if ($game -eq "" -or -not (Test-Path (Join-Path $game "FindTheNeedle.exe"))) {
@@ -373,7 +384,7 @@ if ($Uninstall) {
 Show-Finish "INSTALLED  -  TIME TO FIND THE NEEDLE!" "Green"
 Say "  NEEDLE CREW installed - smooth belts on" "Green"
 Say "  >> Start the game FROM STEAM: the main menu shows NEEDLE CREW." "White"
-Say "  >> Everyone in the session needs this same version (1.3.1)." "White"
+Say "  >> Everyone in the session needs this same version ($ModVersion)." "White"
 Say "  >> F9 in the game opens the panel." "White"
 Say ""
 Say "  Game updates can reset override.cfg - just run install.bat again." "DarkGray"
