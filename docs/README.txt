@@ -46,6 +46,16 @@ Friends: accept the invite (F10 or JOIN in the panel), or join from Steam.
 Only the host saves. Machines run on the host (so hay is never counted twice);
 everyone sees them move, smoke and light up.
 
+GUEST BACKUPS
+-------------
+Only the host saves the game. So that a crash or a quitting host does not
+cost the group its factory, every guest also keeps a copy of the shared
+world: every 5 minutes and once more when the host goes away. The newest 5
+are kept in  %APPDATA%\Godot\app_userdata\FindTheNeedle\mp_backups\
+Nothing is sent over the network for this. To play on from one: F9, gear,
+RESTORE NEWEST CO-OP BACKUP. It becomes a new save (never over an existing
+one); load it with LOAD GAME and host.
+
 SMOOTH BELTS
 ------------
 Conveyor belts move smoother: a row no longer stops for a moment and then

@@ -291,6 +291,7 @@ func _process(_delta: float) -> void:
 	_public_tick(_delta)
 	_ping_tick(_delta)
 	_rules_tick(_delta)
+	_backup_tick(_delta)
 
 
 # Esc opens the game's pause menu, and with the game's "pause in menu" option
@@ -870,6 +871,8 @@ func _on_connection_failed() -> void:
 
 func _on_server_disconnected() -> void:
 	trace.note("lost the host")
+	# keep the shared world before it goes away (guest backups, below)
+	backup_world("host_left")
 	leave(t("host_closed"))
 
 
@@ -2078,3 +2081,110 @@ func steam_name() -> String:
 			_steam_name_cache = best
 			break
 	return _steam_name_cache
+
+
+# ---------------------------------------------------------------- guest backups
+# Only the host saves. If the host quits or crashes, the guests used to keep nothing. Now a guest
+# writes its synced copy of the shared world, in the game's own save format (the same payload
+# the host sends on join), to user://mp_backups every few minutes and once more when the host
+# goes away. Nothing is sent over the network for this. The newest BACKUP_KEEP files are kept.
+const BACKUP_DIR := "user://mp_backups"
+const BACKUP_EVERY := 300.0
+const BACKUP_KEEP := 5
+var backups_on := true
+var last_backup := ""      # path of the newest backup this run, for the panel
+var _backup_t := 0.0
+var _backup_host := ""     # the host's name, kept: it leaves the player list before host_left
+
+
+func _backup_tick(delta: float) -> void:
+	if is_host or phase != Phase.IN_WORLD or world_sync == null or not backups_on:
+		_backup_t = 0.0
+		return
+	if players.has(1):
+		_backup_host = player_name(1)
+	_backup_t += delta
+	if _backup_t >= BACKUP_EVERY:
+		_backup_t = 0.0
+		backup_world("periodic")
+
+
+# Returns the file written, or "" when there was nothing to keep or it failed.
+func backup_world(why: String) -> String:
+	if is_host or not backups_on or world_sync == null or not is_instance_valid(world_sync.world):
+		return ""
+	# the id is not used by build_payload; after a disconnect there is none to ask for
+	var payload: Variant = world_sync.build_payload(0)
+	if not (payload is Dictionary):
+		trace.note("backup (%s): no world to keep" % why)
+		return ""
+	var host := player_name(1) if players.has(1) else _backup_host
+	if host == "":
+		host = t_or("backup_host_unknown", "host")
+	if payload.has("meta") and payload["meta"] is Dictionary:
+		payload["meta"]["name"] = "Co-op backup (%s)" % host
+	DirAccess.make_dir_recursive_absolute(BACKUP_DIR)
+	var stamp := Time.get_datetime_string_from_system(false).replace(":", "-").replace("T", "_")
+	var path := "%s/%s_%s.save" % [BACKUP_DIR, stamp, why]
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		trace.note("backup (%s): cannot write %s (error %d)" % [why, path, FileAccess.get_open_error()])
+		return ""
+	f.store_var(payload, true)
+	f.close()
+	last_backup = path
+	trace.note("backup (%s): %s" % [why, path])
+	print("[MPMod] world backup written: %s" % path)
+	_prune_backups()
+	return path
+
+
+# Backup file names, oldest first (the names start with the date and time).
+func backup_files() -> Array:
+	var names: Array = []
+	if not DirAccess.dir_exists_absolute(BACKUP_DIR):
+		return names
+	for n in DirAccess.get_files_at(BACKUP_DIR):
+		if n.ends_with(".save"):
+			names.append(n)
+	names.sort()
+	return names
+
+
+func _prune_backups() -> void:
+	var names := backup_files()
+	while names.size() > BACKUP_KEEP:
+		DirAccess.remove_absolute(BACKUP_DIR + "/" + str(names.pop_front()))
+
+
+# Writes the newest backup into a free save slot with the game's own writer (never over an
+# existing save). Returns the line the panel shows.
+func restore_latest_backup() -> String:
+	if active():
+		return t_or("backup_busy", "Leave the co-op session first.")
+	var names := backup_files()
+	if names.is_empty():
+		return t_or("backup_none", "No backups yet.")
+	var path := BACKUP_DIR + "/" + str(names.back())
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "read"
+	var payload: Variant = f.get_var(true)
+	f.close()
+	if not (payload is Dictionary):
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "damaged"
+	for m in ["use_player_saves", "next_free_slot", "slot_path", "write_file"]:
+		if not SaveManager.has_method(m):
+			return t_or("backup_failed", "Could not restore the backup (%s).") % ("game has no " + m)
+	SaveManager.call("use_player_saves")
+	var slot := int(SaveManager.call("next_free_slot"))
+	if slot < 0 or bool(SaveManager.call("has_save", slot)):
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "no free slot"
+	var target := str(SaveManager.call("slot_path", slot))
+	SaveManager.call("write_file", target, payload)
+	if SaveManager.has_method("_forget_summary"):
+		SaveManager.call("_forget_summary", slot)
+	if not FileAccess.file_exists(target):
+		return t_or("backup_failed", "Could not restore the backup (%s).") % "write"
+	trace.note("backup restored: %s -> slot %d" % [path, slot])
+	return t_or("backup_done", "Saved as a new game in slot %d. Load it with LOAD GAME, then host.") % slot
