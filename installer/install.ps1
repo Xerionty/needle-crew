@@ -215,7 +215,7 @@ function Write-Cfg($sections, $path) {
 
 # ---------------------------------------------------------------- main
 Show-Banner
-Show-Title "NEEDLE CREW  v1.0.0  -  co-op for Find The Needle" "based on NEEDLE PARTY by Luna and Lolfa and AleDev11's co-op mod (MIT)"
+Show-Title "NEEDLE CREW  v1.0.1  -  co-op for Find The Needle" "based on NEEDLE PARTY by Luna and Lolfa and AleDev11's co-op mod (MIT)"
 
 $game = Find-Game
 if ($game -eq "" -or -not (Test-Path (Join-Path $game "FindTheNeedle.exe"))) {

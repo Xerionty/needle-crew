@@ -1111,12 +1111,18 @@ func _build_roster() -> void:
 	_roster.add_theme_font_size_override("normal_font_size", 16)
 	_roster.add_theme_constant_override("outline_size", 5)
 	_roster.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	# NEEDLE CREW: bottom right, growing upwards. At the top right it sat on the game's own HUD
+	# (money, income, the pills under them, the belts-full warning) from game 19.x on.
 	_roster.anchor_left = 1.0
 	_roster.anchor_right = 1.0
+	_roster.anchor_top = 1.0
+	_roster.anchor_bottom = 1.0
 	_roster.offset_left = -300
 	_roster.offset_right = -16
-	_roster.offset_top = 150
-	_roster.offset_bottom = 400
+	_roster.offset_top = -24
+	_roster.offset_bottom = -24
+	_roster.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_roster.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_roster)
 
 

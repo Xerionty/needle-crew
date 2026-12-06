@@ -1,3 +1,12 @@
+# Changelog (NEEDLE CREW)
+
+## 1.0.1 (6 December 2026)
+- The player list in the corner moved from the top right to the bottom right. At the top right it
+  covered the game's own HUD (the pill under the income and the belts-full warning) on game 19.x.
+
+## 1.0.0 (6 December 2026)
+- Fork of NEEDLE PARTY 1.3.1: no anonymous logs; guest backups and restore; own update source.
+
 # Changelog
 
 All versions need every player on the same version; older ones are refused when joining.

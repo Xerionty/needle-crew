@@ -42,9 +42,27 @@ DONE fails=0
 ```
 Host: `PASS guest_reached_world after 40.0s`.
 
+## Factory test: dev/mp_duotest.gd (from NEEDLE PARTY)
+
+2026-12-06, NEEDLE CREW 1.0.0, game EA V19.16 (title bar), same exe hash as above. A real save
+(414 machines, about 1,500 belt records) loaded as slot 1 in each copy's own APPDATA; two copies on
+one PC over ENet. The test builds, pours, sells, demolishes, cuts cables, runs a radar, drone,
+crane and excavator, then compares a dump of every machine on host and guest. Results, compared
+field by field (derived by a script over the dump files, not by the test itself):
+
+- Machines: 414 on both at the start, 419 on both after 5 were built during the run. None missing,
+  none extra.
+- Power (`p.*`: supply, demand, satisfaction, share, line): 11 of 11 fields equal on every machine.
+- State getters (`g.*`): 21 of 87 fields differ on some machines, all moment-to-moment values that
+  run on each PC: belt flow and waiting (about 10% of belts at any moment), progress and clip
+  timers, generator fuel seconds, a few alert texts.
+- Guest backups on this save: a periodic one and a `host_left` one were written (1.26 MB each).
+- No script errors in either log.
+
+The test turns the camera to aim at machines, so screenshots taken during it can look upside down;
+that is the test, not the mod.
+
 ## Not covered
 
-- A save with a real factory: the fresh pile has 0 buildings and 0 money, so the number checks
-  are weak. NEEDLE PARTY's `dev/mp_duotest.gd` covers machines and belts but needs a save in slot 1.
 - Steam relay between two PCs, more than two players, long sessions, the 5-minute timer itself
   (the test calls the backup directly).
