@@ -3257,6 +3257,7 @@ func _apply_stand(n: Node, f: String, v: Variant) -> void:
 	n.call("_celebrate", amount, 0, bool(v[2]), bool(v[3]), bool(v[4]))
 	for p in keep:
 		n.set(p, keep[p])
+	_note_popups(n)  # the host's sale shown here: not one of ours to hide
 
 
 # guest: the host's stand sold hay: grow our sack by as much, and write the board again (see
@@ -3296,11 +3297,20 @@ func _watch_guest_sales(s: Node) -> void:
 	if _guest_sales_watched.has(id) or not s.has_signal("sold"):
 		return
 	_guest_sales_watched[id] = true
-	s.connect("sold", _on_guest_stand_sold)
+	_guest_popups[id] = _tween_ids(s)
+	s.connect("sold", _on_guest_stand_sold.bind(s))
 
 
-func _on_guest_stand_sold(strands: Variant, amount: Variant) -> void:
-	if mp == null or mp.is_host or not mp.active() or float(strands) <= 0.0:
+func _on_guest_stand_sold(strands: Variant, amount: Variant, s: Node) -> void:
+	if mp == null or mp.is_host or not mp.active():
+		return
+	var ts: Variant = mp.world_sync.get("tables_sync") if mp.world_sync != null else null
+	var tables_ok: bool = ts != null and is_instance_valid(ts)
+	if float(strands) <= 0.0:
+		# an item: a real sale here, the market may count it at once
+		if tables_ok and ts.has_method("release_market_hold"):
+			ts.call("release_market_hold")
+		_note_popups(s)
 		return
 	var a := float(amount)
 	GameState.money -= a
@@ -3310,12 +3320,51 @@ func _on_guest_stand_sold(strands: Variant, amount: Variant) -> void:
 		GameState.hay_sold -= float(strands)
 	if GameState.has_signal("money_changed"):
 		GameState.money_changed.emit(GameState.money)
-	var ts: Variant = mp.world_sync.get("tables_sync") if mp.world_sync != null else null
-	if ts != null and is_instance_valid(ts) and ts.has_method("_note_market"):
+	if tables_ok and ts.has_method("hold_market"):
+		ts.call("hold_market")  # the game may count the market after `sold`, even frames later
+	elif tables_ok and ts.has_method("_note_market"):
 		ts.call("_note_market")
-		ts.call_deferred("_note_market")  # the game may count the market after `sold`
+		ts.call_deferred("_note_market")
+	_hide_taken_back_popup(s)
 	guest_sales_undone += 1
 	mp.trace.note_once("guest stand sale taken back (%s strands, $%s): the host sells the hay" % [strands, a])
+
+
+# (1.0.5) The stand shows its payout popup ("+$0.42") before it says `sold`, so a sale taken back
+# above still flew its popup on the guest, and the host's sale of the same hay showed one again.
+# The popup this sale started (its tween is new since we last looked) is stopped and made clear.
+# The game sets a popup's colour each time it starts one, so a popup used again shows as usual.
+var _guest_popups := {}  # guest: stand instance id -> popup tween ids last seen
+var guest_popups_hidden := 0  # (tests)
+
+func _note_popups(s: Node) -> void:
+	if is_instance_valid(s):
+		_guest_popups[s.get_instance_id()] = _tween_ids(s)
+
+
+func _hide_taken_back_popup(s: Node) -> void:
+	if not is_instance_valid(s):
+		return
+	var id := s.get_instance_id()
+	var old: Array = _guest_popups.get(id, [])
+	var ids := _tween_ids(s)
+	_guest_popups[id] = ids
+	var tweens: Variant = s.get("_popup_tweens")
+	var pops: Variant = s.get("_popups")
+	if not (tweens is Array) or not (pops is Array):
+		return
+	for i in ids.size():
+		if int(ids[i]) == 0 or (i < old.size() and int(old[i]) == int(ids[i])):
+			continue
+		var tw: Variant = (tweens as Array)[i] if i < (tweens as Array).size() else null
+		if tw is Tween and is_instance_valid(tw):
+			(tw as Tween).kill()
+		if i < (pops as Array).size() and pops[i] is Label3D and is_instance_valid(pops[i]):
+			var lab := pops[i] as Label3D
+			var c := lab.modulate
+			c.a = 0.0
+			lab.modulate = c
+			guest_popups_hidden += 1
 
 
 func _sale_near(n: Node) -> bool:

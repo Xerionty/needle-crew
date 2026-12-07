@@ -389,6 +389,23 @@ func _buildings_loading() -> bool:
 # old price. What we sold since we last looked goes to the host. Sold counts only
 # ever fall by themselves, so a rise is a sale.
 const MARKET_EPS := 0.000001
+# (1.0.5) A hay sale our stand made is taken back (mp_machines _on_guest_stand_sold), and the
+# market's count of it with it: noted at once and a frame later. Now and then the game counts the
+# sale on the market later than that, and it went to the host as a sale (once per test run: prices
+# moved a little, never money). For MARKET_HOLD_MS after such a sale a rise here is only noted.
+# An item sold at our stand in that time ends the hold, so that sale still counts.
+const MARKET_HOLD_MS := 2500
+var _market_hold_until := 0
+var market_held := 0  # rises noted, not sent, while held (tests)
+
+func hold_market() -> void:
+	_note_market()
+	_market_hold_until = Time.get_ticks_msec() + MARKET_HOLD_MS
+
+
+func release_market_hold() -> void:
+	_market_hold_until = 0
+
 
 func _send_market_sales() -> void:
 	var m := _market_script()
@@ -398,6 +415,14 @@ func _send_market_sales() -> void:
 	if not (d is Dictionary) or not ((d as Dictionary).get("sold") is Dictionary):
 		return
 	var sold: Dictionary = d["sold"]
+	if Time.get_ticks_msec() < _market_hold_until:
+		for id in sold:
+			if float(sold[id]) - float(_market_seen.get(id, 0.0)) > MARKET_EPS:
+				market_held += 1
+				mp.trace.note_once("market rise after a taken-back sale: noted, not sent")
+				break
+		_market_seen = sold.duplicate()
+		return
 	var more := {}
 	for id in sold:
 		var up: float = float(sold[id]) - float(_market_seen.get(id, 0.0))
