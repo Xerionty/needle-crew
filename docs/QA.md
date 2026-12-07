@@ -125,6 +125,10 @@ near, guest with the host far, then the host (baseline). Only part of any load s
 piles beside the belt were the same on both sides (`tufts=[100, 54]`). No script errors.
 Results in `D:\FTN-coop-test\runs\fork*`.
 
+Belt test (`dev/mp_belttest.gd`) on 1.0.6, `runs\belt19_106`: shared `hay_sold` equals the host
+stand's sales after every round (14, 28, 42, 56; 1.0.5: 15, 30, 43, 58, the known loss of a straw or
+two that merge into a tuft first), the guest's sack at scale 1, no script errors.
+
 ## Update hint: dev/mp_updtest.gd (1.0.4)
 
 2026-12-07, one copy with `VERSION` set to 1.0.2 against the Latest release v1.0.3: the check found

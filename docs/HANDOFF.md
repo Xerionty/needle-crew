@@ -209,8 +209,8 @@ load onto a conveyor to the stand sold for about one strand).
   copied to `duo_appdata_host\...\saves\slot_1.dat` with `MP_FORK_SAVE=1` on the host (the
   runs of this session used a test copy that always loaded the save; set the variable in
   `run_duo_host.bat` for the repo version). The host's earlier `slot_1.dat` is back in place.
-- Still to do: `dev/mp_belttest.gd` on 1.0.6 (shared `hay_sold` == host stand sales); the test copy
-  is set up for it (`mp_selftest.gd` = `dev/mp_belttest.gd`, mod = branch).
+- `dev/mp_belttest.gd` on 1.0.6 passes (`runs\belt19_106`, see `docs/QA.md`). The test copy is the
+  branch's mod with `mp_selftest.gd` = `dev/mp_belttest.gd`.
 - Open question: in the owner's real trace the host got ~12 `rx straw_board` per load and still
   sold ~1 strand. Those were tracked straws (the protected ones never went over), which the host
   moves from its copy (`on_board` -> `host_take`). In the tests every boarded straw sold (also the
