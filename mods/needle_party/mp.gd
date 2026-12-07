@@ -4,7 +4,7 @@
 # hand-off and every RPC. Per-world syncing lives in mp_world.gd.
 extends Node
 
-const VERSION := "1.0.5"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
+const VERSION := "1.0.6"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
 # Raised whenever what travels between PCs changes, also between test builds of one
 # version: two TEST zips of 1.2.19 both said "1.2.19", a guest on the newer one waited for
 # belt messages the older host never sent, and every belt jammed. Host and guest must match.
