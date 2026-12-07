@@ -62,6 +62,30 @@ field by field (derived by a script over the dump files, not by the test itself)
 The test turns the camera to aim at machines, so screenshots taken during it can look upside down;
 that is the test, not the mod.
 
+## Belt and stand test: dev/mp_belttest.gd (1.0.4)
+
+2026-12-07, NEEDLE CREW 1.0.4, game EA V19.17, two copies on one PC over ENet, fresh Day-0 game.
+Two clean runs in a row on the final code (`runs\belt16_104_final1`, `runs\belt17_104_final2` in
+the test folder). Host stand sales and shared `hay_sold` after each round:
+
+```
+run 16: far 13/13  near 27/27  host 39/39  off 51/51   guest HaySack scale 1.0 in 7 of 7 checks
+run 17: far 12/12  near 25/25  host 39/39  off 52/52   guest HaySack scale 1.0 in 7 of 7 checks
+```
+
+No script errors in either log. Before the sack fix (run 15) the guest's `HaySack` was at scale 0
+after the host's round and the pictures showed an empty scale plate. The price board reads the
+same on host and guest in every round. One `rx market_sale` in the host trace per run (known, moves
+prices only).
+
+## Update hint: dev/mp_updtest.gd (1.0.4)
+
+2026-12-07, one copy with `VERSION` set to 1.0.2 against the Latest release v1.0.3: the check found
+1.0.3, its zip and sha256 digest; the card "NEEDLE CREW 1.0.3 is out (you have 1.0.2). F9, then
+UPDATE NOW." showed on the language/menu screen and the panel showed UPDATE NOW: v1.0.3. The owner
+pressed it during the run: the zip was downloaded, checked and installed (`updated to 1.0.3` in
+the log, old folder in `mods_backup`).
+
 ## Not covered
 
 - Steam relay between two PCs, more than two players, long sessions, the 5-minute timer itself

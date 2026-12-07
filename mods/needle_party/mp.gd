@@ -4,7 +4,7 @@
 # hand-off and every RPC. Per-world syncing lives in mp_world.gd.
 extends Node
 
-const VERSION := "1.0.3"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
+const VERSION := "1.0.4"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
 # Raised whenever what travels between PCs changes, also between test builds of one
 # version: two TEST zips of 1.2.19 both said "1.2.19", a guest on the newer one waited for
 # belt messages the older host never sent, and every belt jammed. Host and guest must match.
@@ -167,9 +167,35 @@ func _check_for_update() -> void:
 						latest_zip = str(a.get("browser_download_url", ""))
 						latest_digest = str(a.get("digest", ""))
 			print("[MPMod] update available: %s (this is %s)" % [tag, VERSION])
-			ui.notify(t_or("update_note", "NEEDLE CREW %s is out - F9 to get it") % tag)
+			# shown now if the menu or the world is up; still loading: when the menu comes
+			var cs := get_tree().current_scene
+			if is_menu(cs) or is_world(cs):
+				remind_update(true)
 			ui.refresh())
 	http.request(RELEASES_API, ["User-Agent: NeedleCrew-mod", "Accept: application/vnd.github+json"])
+
+
+# (1.0.4) The hint came once, as a card at start-up, often while the game was still loading,
+# and then only as the button in the panel (F9). It now comes again whenever we are back in
+# the main menu and not in a session, at most once every UPDATE_REMIND_S.
+const UPDATE_REMIND_S := 600.0
+var _update_reminded_ms := -1
+
+func remind_update(force := false) -> void:
+	if latest_version == "" or updater == null or int(updater.state) != updater.State.IDLE:
+		return
+	var now := Time.get_ticks_msec()
+	if not force and _update_reminded_ms >= 0 and now - _update_reminded_ms < UPDATE_REMIND_S * 1000.0:
+		return
+	_update_reminded_ms = now
+	ui.notify(t_or("update_note", "NEEDLE CREW %s is out (you have %s). F9, then UPDATE NOW.") % [latest_version, VERSION], ui.COL_GOOD)
+
+
+# "crew-1.0.3p13" -> "1.0.3": the version a player can read (anything else as it came)
+static func plain_version(wire: String) -> String:
+	var v := wire.trim_prefix("crew-")
+	var p := v.find("p")
+	return v.substr(0, p) if p > 0 else v
 
 
 # "1.10.0" is newer than "1.9.2"; anything not a plain number counts as 0
@@ -366,6 +392,8 @@ func _on_scene_changed(cs: Node) -> void:
 			_bail_after_load = false
 			SaveManager.block_save = false
 		ui.hook_menu(cs)
+		if not active():
+			remind_update.call_deferred()
 		if active() and not is_host and phase == Phase.IN_WORLD:
 			# client walked back to the title: that ends its session
 			leave(t("left_game"))
@@ -902,7 +930,15 @@ func _rx_hello(pname: String, ver: String) -> void:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if ver != WIRE_VERSION:
-		_rx_kick.rpc_id(id, t("version_mismatch") % [WIRE_VERSION, ver])
+		# (1.0.4) the versions as players know them, and who has to update
+		var theirs := plain_version(ver)
+		var why := t("version_mismatch") % [VERSION, theirs]
+		if _newer(theirs, VERSION):
+			why += " " + t_or("version_host_old", "The host has to update NEEDLE CREW first.")
+			ui.notify(t_or("version_guest_newer", "A player with NEEDLE CREW %s could not join: update with F9, then UPDATE NOW.") % theirs)
+		else:
+			why += " " + t_or("version_you_old", "Update NEEDLE CREW: F9, then UPDATE NOW.")
+		_rx_kick.rpc_id(id, why)
 		return
 	if bans.has(_ban_key(id, pname)):
 		trace.note("banned player %d turned away" % id)

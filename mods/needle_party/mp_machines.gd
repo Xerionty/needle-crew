@@ -2407,6 +2407,9 @@ func _ease(delta: float) -> void:
 			var to: Transform3D = walk[1]
 			var t: float = minf(1.0, float(walk[2]) + step_t)
 			walk[2] = t
+			if _own_sack_part(key, part as Node3D):
+				done.append(part_id)
+				continue
 			_moved_here(key, int(part_id), part as Node3D)
 			# axis by axis: interpolate_with would pull a skewed part through a
 			# rotation it never had
@@ -3138,6 +3141,14 @@ var _sale_last := {}      # guest: stand instance id -> number of the last sale 
 const SALE_SHOW_M := 60.0 # guest: beyond this the celebration is not worth playing
 const SALE_JOIN_MS := 3000
 const SALE_FRESH_MS := 4000  # a sale older than this is not celebrated any more
+# (1.0.4) The guest's stand never grew its hay sack: the sack fills per sale (_earn_notch) and
+# sales run on the host only. _sale now also carries the strands the host's stand has sold since
+# we started watching it (a running total, so sales that come between two syncs are not lost);
+# a guest grows its sack by the difference. The first total it sees on joining is only noted
+# (the host's sales before we came); a first one after that brings this sale's own strands.
+var _sale_strands := {}   # host: stand instance id -> strands sold since watched
+var _sack_seen := {}      # guest: stand instance id -> the host's running total last applied
+var sack_notched := 0.0   # guest: strands put on the sack from the host's sales (tests)
 
 func _watch_sales(s: Node) -> void:
 	var id := s.get_instance_id()
@@ -3182,8 +3193,11 @@ func _on_stand_sold(_strands: Variant, amount: Variant, s: Node) -> void:
 				cheap = ((pops[i] as Label3D).modulate as Color).is_equal_approx(cheap_col)
 	var n_sale := int(seen[0]) + 1
 	_sale_seen[id] = [n_sale, best_now, told, ids]
+	var strands_total := float(_sale_strands.get(id, 0.0)) + maxf(float(_strands), 0.0)
+	_sale_strands[id] = strands_total
 	# the amount exactly as the host has it: the till and popup round it the same way then
-	s.set_meta("mp_sale", [n_sale, float(amount), best, combo_best, cheap, Time.get_ticks_msec()])
+	s.set_meta("mp_sale", [n_sale, float(amount), best, combo_best, cheap, Time.get_ticks_msec(), strands_total,
+		maxf(float(_strands), 0.0)])
 
 
 # guest: when the stand was first seen here (see _rescan); what comes within SALE_JOIN_MS of
@@ -3220,6 +3234,7 @@ func _apply_stand(n: Node, f: String, v: Variant) -> void:
 	if not (v is Array) or (v as Array).size() < 6:
 		return
 	n.set_meta("mp_sale", v)  # so the host's repeat of it reads as known
+	_grow_guest_sack(n, v, settled)
 	var last: Variant = _sale_last.get(id)
 	var number := int(v[0])
 	_sale_last[id] = number
@@ -3242,6 +3257,28 @@ func _apply_stand(n: Node, f: String, v: Variant) -> void:
 	n.call("_celebrate", amount, 0, bool(v[2]), bool(v[3]), bool(v[4]))
 	for p in keep:
 		n.set(p, keep[p])
+
+
+# guest: the host's stand sold hay: grow our sack by as much, and write the board again (see
+# _sale_strands). Far away too: the sack is the stand's state, not a celebration.
+func _grow_guest_sack(n: Node, v: Array, settled: bool) -> void:
+	if v.size() < 8:
+		return
+	var id := n.get_instance_id()
+	var total := float(v[6])
+	var seen: Variant = _sack_seen.get(id)
+	_sack_seen[id] = total
+	if not settled:
+		return  # what the host sold before we came is not ours to replay
+	# the first sale seen since we came (a fresh stand has no sale to send at the join)
+	var more := float(v[7]) if seen == null else total - float(seen)
+	if more <= 0.0:
+		return  # the same sale again, or the host started counting anew
+	if n.has_method("_earn_notch"):
+		n.call("_earn_notch", more)
+		sack_notched += more
+	if n.has_method("_refresh_price_board"):
+		n.call("_refresh_price_board")
 
 
 # (2026-12-06) Guest: hay is sold on the host only, yet the guest's stand now and then
@@ -3299,6 +3336,28 @@ func _sale_near(n: Node) -> bool:
 var _wrote := {}        # key -> {part id: transform we last gave it}
 var _local_parts := {}  # key -> {part id: true} driven by the guest's own game
 
+# (1.0.4) Guest: the stand's hay sack is left to the guest's own stand. Host poses on it stuck: a
+# test round where only the host sold left the guest's HaySack at scale 0 (the host's sack mid
+# hop or throw, then held by _hold_pins), so the sack was gone from the plate until the guest's
+# own stand sold something. The guest grows its sack from the host's sales (_grow_guest_sack).
+func _own_sack_part(key: String, part: Node3D) -> bool:
+	if mp.is_host or part == null or String(_group.get(key, "")) != "stand":
+		return false
+	var n: Variant = _nodes.get(key)
+	if not (n is Node) or not is_instance_valid(n) or not ("_sack" in n):
+		return false
+	var sack: Variant = (n as Node).get("_sack")
+	if not (sack is Node) or not is_instance_valid(sack):
+		return false
+	# the part itself or anything under it: a few steps up, never past the stand
+	var p: Node = part
+	while p != null and p != n:
+		if p == sack:
+			return true
+		p = p.get_parent()
+	return false
+
+
 func _moved_here(key: String, id: int, part: Node3D) -> bool:
 	if not SINGLES.has(String(_group.get(key, ""))):
 		return false
@@ -3334,6 +3393,8 @@ func _hold_pins() -> void:
 			if idx < 0 or idx >= parts.size() or parts[idx] == null or not is_instance_valid(parts[idx]):
 				continue
 			var part := parts[idx] as Node3D
+			if _own_sack_part(key, part):
+				continue
 			if not part.transform.is_equal_approx(was[id]):
 				part.transform = was[id]
 
@@ -3384,6 +3445,9 @@ func _play_samples() -> void:
 				# axis by axis, like _ease: some parts are skewed
 				xf = Transform3D(Basis(x0.basis.x.lerp(x1.basis.x, f), x0.basis.y.lerp(x1.basis.y, f),
 					x0.basis.z.lerp(x1.basis.z, f)), x0.origin.lerp(x1.origin, f))
+			if _own_sack_part(key, parts[idx] as Node3D):
+				ids.erase(id)
+				continue
 			_moved_here(key, int(id), parts[idx] as Node3D)
 			(parts[idx] as Node3D).transform = xf
 			_wrote_pose(key, int(id), parts[idx] as Node3D)

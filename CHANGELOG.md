@@ -1,5 +1,16 @@
 # Changelog (NEEDLE CREW)
 
+## 1.0.4 (7 December 2026)
+- Update hint: when a newer NEEDLE CREW is out, the note now names both versions and comes again
+  each time you are back in the main menu (at most every 10 minutes), not only once while the game
+  is still loading. F9, then UPDATE NOW installs it.
+- Joining with a different version now says which versions ("host 1.0.4, you 1.0.3") and who has to
+  update. A host whose guest has a newer version is told so too.
+- Fixed: on a guest the hay sack vanished from the sell stand's scale after the host sold hay (it was
+  held at the host's pose from the middle of the sack's hop, at size zero). The guest's stand now
+  runs its own sack, and each host sale fills it by the same strands. The guest's price board is
+  also written again when the market changes.
+
 ## 1.0.3 (6 December 2026)
 - Fixed: hay a guest put on a belt vanished and was never sold. The guest's belt only mirrors the
   host's, so the old check (wait one frame for the belt's straw count to go up) never saw it go up
