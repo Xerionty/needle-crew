@@ -1103,6 +1103,10 @@ func _process_inner(delta: float) -> void:
 	if not mp.is_host:
 		_lift_floor_cap()
 		_watch_aim()
+		_feed_t += delta
+		if _feed_t >= FEED_TICK:
+			_feed_t = 0.0
+			_feed_piles()
 	_move_t += delta
 	if _move_t >= MOVE_TICK:
 		_move_t = 0.0
@@ -1117,6 +1121,106 @@ func _process_inner(delta: float) -> void:
 	if _census_t >= CENSUS_TICK:
 		_census_t = 0.0
 		_census_tick()
+
+
+# (1.0.5) Guest: hay thrown onto a pile that is not ours (a fork or spade load onto the host's
+# heap). Our copy of that pile is frozen and the game's pile code leaves it alone (takes_straw
+# false, _tuft_taking finds nothing: mp_drawprobe 2026-12-07), so the straws stayed loose around
+# it here, were only see-through copies on the host, and were gone once we walked off (loose straw
+# far from the player despawns). Straws of ours that lie still on or against such a pile go to the
+# host as strands for that pile: taken here, added there (on_pile_feed), and the pile's new size
+# comes back like any change of it.
+const FEED_TICK := 0.5
+const FEED_PAD := 0.45       # around the pile's own reach (0.21 m for 40 strands): what landed on and against it
+const FEED_HIGH := 0.8       # above the pile's foot
+const FEED_STILL := 0.08     # m/s: lying, not flying past
+const FEED_NEAR_M := 40.0    # piles this close to our player
+const FEED_MAX := 400        # strands in one go
+var _feed_t := 0.0
+var piles_fed := 0           # strands handed to piles that are not ours (tests)
+
+func _feed_piles() -> void:
+	var live: Variant = world.get("live")
+	var pl: Variant = world.get("player")
+	if live == null or not is_instance_valid(live) or not (pl is Node3D) or not is_instance_valid(pl):
+		return
+	var me := (pl as Node3D).global_position
+	var piles: Array = []
+	for id in _by_id:
+		if _mine(id) or bool(_held.get(id, false)) or _goal.has(id):
+			continue   # ours (the game feeds it), in a hand, or on its way somewhere
+		var it: Variant = _by_id[id]
+		if it == null or not is_instance_valid(it) or not _is_a(it, "HayTuft") or not (it as Node3D).is_inside_tree():
+			continue
+		var at := (it as Node3D).global_position
+		if at.distance_to(me) > FEED_NEAR_M:
+			continue
+		var reach := float(it.call("reach")) if it.has_method("reach") else 0.2
+		piles.append([id, at, reach + FEED_PAD, []])
+	if piles.is_empty():
+		return
+	var active: Variant = live.get("_active")
+	if not (active is Array):
+		return
+	var n := 0
+	for b in active:
+		if not (b is RigidBody3D) or not is_instance_valid(b) or not (b as Node3D).is_inside_tree():
+			continue
+		var rb := b as RigidBody3D
+		if rb.has_meta("mp_ghost") or rb.has_meta("needle_index") or bool(rb.get_meta("protected", false)) \
+				or rb.has_meta("belt_rider") or rb.has_meta("machine_claim") or rb.has_meta("tuft_glide"):
+			continue   # somebody else's copy, a needle, held, riding, a machine's or already going into a pile
+		if not rb.sleeping and rb.linear_velocity.length() > FEED_STILL:
+			continue
+		var p := rb.global_position
+		for e in piles:
+			var c: Vector3 = e[1]
+			if p.y - c.y > FEED_HIGH or p.y < c.y - 0.2:
+				continue
+			if Vector2(p.x - c.x, p.z - c.z).length() <= float(e[2]):
+				(e[3] as Array).append(rb)
+				n += 1
+				break
+		if n >= FEED_MAX:
+			break
+	for e in piles:
+		var got: Array = e[3]
+		if got.is_empty():
+			continue
+		for rb in got:
+			live.call("consume", rb)
+		piles_fed += got.size()
+		mp._rx_pile_feed.rpc_id(1, int(e[0]), got.size(), e[1])
+		mp.trace.note_once("guest hay on another player's pile: handed to the host as strands for it")
+
+
+# Host: a guest's straws landed on pile `id` (_feed_piles). Into the pile if it is ours; what it
+# does not take, and all of it when the pile is somebody else's or gone, lies there as loose hay.
+var pile_feeds := 0  # strands taken in (tests)
+
+func on_pile_feed(sender: int, id: int, strands: int, at: Vector3) -> void:
+	var n := clampi(strands, 0, FEED_MAX)
+	if n == 0:
+		return
+	pile_feeds += n
+	var it: Variant = _by_id.get(id)
+	var left := n
+	if it != null and is_instance_valid(it) and _mine(id) and _is_a(it, "HayTuft") and (it as Node3D).is_inside_tree() \
+			and not bool(_held.get(id, false)) and it.has_method("add_strands"):
+		var was := int(it.get("strands"))
+		it.call("add_strands", n)
+		left = n - maxi(int(it.get("strands")) - was, 0)
+		at = (it as Node3D).global_position
+	if left <= 0:
+		return
+	var live: Variant = world.get("live")
+	if live == null or not is_instance_valid(live):
+		return
+	for k in left:
+		live.call("spawn", at + Vector3(randf_range(-0.15, 0.15), 0.25 + 0.015 * k, randf_range(-0.15, 0.15)),
+			Basis(), Vector3.ZERO, Color(1, 1, 1), false)
+	if _log:
+		print("[MPPROPS] pile feed from %d: %d strands for %d, %d loose" % [sender, n, id, left])
 
 
 # A tool somebody else is carrying floats in front of their first-person view,

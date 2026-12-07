@@ -1620,6 +1620,16 @@ func _rx_prop_rest(ids: PackedInt64Array, xfs: Array) -> void:
 		p.on_move(multiplayer.get_remote_sender_id(), ids, xfs)
 
 
+# (1.0.5) Guest -> host: straws of the guest's that landed on pile `id` (not the guest's own);
+# the host puts them into it (mp_props.on_pile_feed).
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _rx_pile_feed(id: int, strands: int, at: Vector3) -> void:
+	_trace("pile_feed")
+	var p := _props()
+	if p != null and is_host:
+		p.on_pile_feed(multiplayer.get_remote_sender_id(), id, strands, at)
+
+
 # A guest's belt took one of its items. Only the host's belts count, so the
 # host puts its own copy down there instead.
 @rpc("any_peer", "call_remote", "reliable", 0)
