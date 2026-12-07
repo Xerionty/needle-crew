@@ -8,6 +8,9 @@ extends Node
 #        must not get them as well (paid once, no straw_board)
 # A guest's straw is only tracked (sent, watched as it leaves) within mp_strands.RANGE of
 # another player, so the rounds tell "nobody near" from "near, and the belt hand-off fails".
+# (1.0.4) Each state line is followed by the stand's sack and price board on that side: after
+# a round with a host sale the guest's sack should have grown like the host's, and its board
+# should show the hay price, not SELL SOMETHING.
 # Out: MP_SYNC/belt_<role>.txt; the guest's belt decisions are in its mp_trace.
 # Run as mods/needle_party/mp_selftest.gd with MP_SELFTEST=host|guest and a separate APPDATA each.
 var mp: Node
@@ -63,6 +66,75 @@ func state(tag: String, s: Node) -> void:
 		tag, GameState.money, s.get("_scale_strands"),
 		s.get("_belt").call("strand_load") if s.get("_belt") != null else "?",
 		me.distance_to(at), others, (ss.get("_mine") as Dictionary).size() if ss != null else "?"])
+	var sack: Variant = s.get("_sack")
+	w("%s: sack fill=%s notches=%s bank=%s queue=%s visible=%s scale=%s guest_notched=%s" % [
+		tag, s.get("_sack_fill"), s.get("_notches"), s.get("_strand_bank"), s.get("_notch_queue"),
+		(sack as Node3D).is_visible_in_tree() if sack is Node3D and is_instance_valid(sack) else "none",
+		(sack as Node3D).scale if sack is Node3D and is_instance_valid(sack) else "none",
+		ms.get("sack_notched") if ms != null else "?"])
+	w("%s: board %s" % [tag, board_text(s)])
+	for key in ["_sack", "_sack_body", "_sack_mesh", "_flyer", "_hold"]:
+		var n: Variant = s.get(key)
+		if n is Node3D and is_instance_valid(n):
+			var n3 := n as Node3D
+			w("%s:   %s %s parent=%s pos=%s scale=%s vis=%s" % [tag, key, n3.name, n3.get_parent().name if n3.get_parent() else "-",
+				(n3.global_position - (s as Node3D).global_position).snapped(Vector3.ONE * 0.01),
+				n3.global_basis.get_scale().snapped(Vector3.ONE * 0.01), n3.is_visible_in_tree()])
+	var sa: Variant = s.get("_sack_anim")
+	if sa is AnimationPlayer and is_instance_valid(sa):
+		var ap := sa as AnimationPlayer
+		w("%s:   _sack_anim clip=%s pos=%.2f playing=%s" % [tag, ap.current_animation if ap.current_animation != "" else ap.assigned_animation,
+			ap.current_animation_position if ap.has_animation(ap.assigned_animation) and ap.assigned_animation != "" else -1.0, ap.is_playing()])
+	await stand_shot(tag, s)
+
+
+# a picture of the stand (sack on the scale, price board) from the same spot on both sides:
+# MP_SYNC/stand_<role>_<tag>.png
+func stand_shot(tag: String, s: Node) -> void:
+	var s3 := s as Node3D
+	var was := get_viewport().get_camera_3d()
+	var cam := Camera3D.new()
+	cam.fov = 60.0
+	s3.get_parent().add_child(cam)
+	var at := s3.global_position + Vector3(0, 1.3, 0)
+	cam.global_position = at + s3.global_transform.basis.z * 5.5 + Vector3(0, 1.6, 0)
+	cam.look_at(at)
+	cam.make_current()
+	for i in 3:
+		await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.resize(img.get_width() / 2, img.get_height() / 2)
+	img.save_png("%s/stand_%s_%s.png" % [dir, OS.get_environment("MP_SELFTEST"), tag.replace(" ", "_")])
+	# the price board, from both sides of it (which way its face looks is not known here)
+	var board: Variant = s.get("_buyers_board")
+	if board is Node3D and is_instance_valid(board):
+		var b3 := board as Node3D
+		for side in [1.0, -1.0]:
+			cam.global_position = b3.global_position + b3.global_basis.z.normalized() * 2.2 * side + Vector3(0, 0.2, 0)
+			cam.look_at(b3.global_position)
+			for i in 3:
+				await RenderingServer.frame_post_draw
+			var bi := get_viewport().get_texture().get_image()
+			bi.resize(bi.get_width() / 2, bi.get_height() / 2)
+			bi.save_png("%s/board_%s_%s_%s.png" % [dir, OS.get_environment("MP_SELFTEST"), tag.replace(" ", "_"), "a" if side > 0 else "b"])
+	cam.queue_free()
+	if was != null and is_instance_valid(was):
+		was.make_current()
+
+
+# what the stand's board says: its rows if it has them, else the text of its Label3Ds
+func board_text(s: Node) -> String:
+	for key in ["_buyers_board", "_price_board"]:
+		var b: Variant = s.get(key)
+		if not (b is Node) or not is_instance_valid(b):
+			continue
+		if (b as Node).has_method("rows"):
+			return "%s rows=%s" % [key, str(b.call("rows")).substr(0, 400)]
+		var texts: Array = []
+		for l in (b as Node).find_children("*", "Label3D", true, false):
+			texts.append((l as Label3D).text.replace("\n", " / "))
+		return "%s (%s) labels=%s" % [key, (b as Node).get_class(), str(texts).substr(0, 400)]
+	return "none"
 
 
 # this side's own stand: what it sold (the game's sold signal), apart from what reached
@@ -112,48 +184,48 @@ func _ready() -> void:
 	if role == "host":
 		await wait_for("guest", "far spawned", 240.0)
 		await sleep(20.0)
-		state("far after", s)
+		await state("far after", s)
 		# stand next to the belt entry (a free spot with floor, not on the belt)
 		var at: Vector3 = s.call("belt_entry_point")
 		var ws: Node = mp.world_sync
 		var spot: Variant = ws.call("_safe_spot", at + Vector3(2.5, 0.0, 2.5), 0) if ws.has_method("_safe_spot") else null
 		(ws.player as Node3D).global_position = spot if spot != null else at + Vector3(2.5, 0.5, 2.5)
 		await sleep(2.0)
-		state("host near", s)
+		await state("host near", s)
 		await wait_for("guest", "near after", 240.0)
 		await sleep(5.0)
-		state("near after", s)
+		await state("near after", s)
 		spawn15(s)
 		w("host spawned")
 		await sleep(25.0)
-		state("host after", s)
+		await state("host after", s)
 		await wait_for("guest", "host after", 120.0)
 		await wait_for("guest", "off after", 180.0)
 		await sleep(5.0)
-		state("off after", s)
+		await state("off after", s)
 	else:
 		await sleep(15.0)
-		state("far before", s)
+		await state("far before", s)
 		spawn15(s)
 		w("far spawned")
 		await sleep(20.0)
-		state("far after", s)
+		await state("far after", s)
 		await wait_for("host", "host near", 240.0)
 		await sleep(4.0)
-		state("near before", s)
+		await state("near before", s)
 		spawn15(s)
 		await sleep(25.0)
-		state("near after", s)
+		await state("near after", s)
 		await wait_for("host", "host spawned", 120.0)
 		await sleep(27.0)
-		state("host after", s)
+		await state("host after", s)
 		mp.set_belt_replay(false)
 		await sleep(5.0)
 		w("replay_on=%s" % mp.world_sync.belts_sync.get("replay_on"))
-		state("off before", s)
+		await state("off before", s)
 		spawn15(s)
 		await sleep(30.0)
-		state("off after", s)
+		await state("off after", s)
 		mp.set_belt_replay(true)
 	await sleep(3.0)
 	get_tree().quit()

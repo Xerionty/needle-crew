@@ -97,6 +97,25 @@ func _dict_of(name: String) -> Variant:
 
 # Buyers keeps its state in static variables: its static to_dict/from_dict
 # are called on the script itself.
+# (1.0.4) Guest: the stand's price board is written by the stand after a sale, and sales run on
+# the host only, so a guest's board said SELL SOMETHING for good. It is written again when we
+# first get the market and when a kind is sold for the first time ("ever"); after every host
+# sale mp_machines (_grow_guest_sack) writes it too. Not on every market tick: the sold counts
+# fall by themselves, and each refresh writes the chalk anew.
+var _board_sig := ""
+
+func _refresh_stand_board(data: Dictionary) -> void:
+	if mp.is_host or builds == null or not is_instance_valid(builds):
+		return
+	var sig := "%s|%s" % [str(data.get("ever", [])), str(data.get("flat_ever", []))]
+	if sig == _board_sig:
+		return
+	_board_sig = sig
+	var st: Variant = builds.get("stand")
+	if st is Node and is_instance_valid(st) and (st as Node).has_method("_refresh_price_board"):
+		(st as Node).call("_refresh_price_board")
+
+
 func _market_script() -> Script:
 	if not _market_tried:
 		_market_tried = true
@@ -132,6 +151,7 @@ func _apply_special(name: String, data: Dictionary) -> bool:
 			if GameState.has_signal("buyers_changed"):
 				GameState.buyers_changed.emit()
 			_note_market()
+			_refresh_stand_board(data)
 		return true
 	if name == "depots":
 		_apply_depots(data)

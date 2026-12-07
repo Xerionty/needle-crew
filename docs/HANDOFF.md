@@ -1,4 +1,4 @@
-# Handoff: NEEDLE CREW (2026-12-06, after 1.0.3)
+# Handoff: NEEDLE CREW (2026-12-07, 1.0.4 ready to release)
 
 Read this first, then `docs/QA.md`, `CHANGELOG.md` and `dev/README.md`.
 
@@ -11,9 +11,9 @@ custom build). It is a fork of **NEEDLE PARTY 1.3.1** by Luna and Lolfa (MIT). T
 - Repo: `github.com/Xerionty/needle-crew` (owner: Xerionty, Steam name HyperVize). Branch `main` =
   released code. Branch `guest-backups` = the backup feature on top of NEEDLE PARTY 1.3.1, kept for
   anyone continuing NEEDLE PARTY. No other branches should be left (see "Branches" below).
-- **Current version: 1.0.3**, released 2026-12-06 (GitHub release `v1.0.3`, marked Latest, assets
-  `NeedleCrew-1.0.3.zip` and `NeedleParty-1.0.3-manual.zip`). Merged as PR #1. 1.0.3 and 1.0.2
-  cannot join each other: every player needs 1.0.3.
+- **Released: 1.0.3** (2026-12-06, GitHub release `v1.0.3`, Latest, PR #1). **Next: 1.0.4** on
+  branch `v1.0.4`, tested (see "Done in 1.0.4"), zips built; not yet merged or released. Versions
+  cannot join each other: every player needs the same one.
 - Directory write-up: draft PR #470 on `cranebeaker/coop-anything` (branch `game/find-the-needle`
   of `Xerionty/coop-anything`). That repo's `AGENTS.md` rules apply.
 
@@ -58,13 +58,18 @@ custom build). It is a fork of **NEEDLE PARTY 1.3.1** by Luna and Lolfa (MIT). T
   name in `kit\` and `cp` them into `game\` from the device shell.
 - First start of a fresh APPDATA on a new game build compiles shaders for minutes; a guest can time
   out on its first join. Run once to warm the cache, or reuse an APPDATA folder.
-- **The owner starts the runs** (double-click `run_duo.bat`), because the sessions so far had no
-  computer use. A belt test run takes about 8 to 10 minutes. Both copies quit by themselves.
+- Starting a run: double-click `run_duo.bat`. The 2026-12-07 session did that itself with computer
+  use (File Explorer at "click" tier: no typing, so navigate This PC → Data (D:) → FTN-coop-test
+  and double-click; the game windows stay masked, results are read from files). If the owner is
+  using the PC at the time, ask him instead. A belt test run takes about 8 to 10 minutes. Both
+  copies quit by themselves. `run_upd.bat`: one copy for the update-hint test (`dev/mp_updtest.gd`).
 - Parse check without the game: Godot 4.7.2 Linux headless `--check-only --script`; compare the
   error set with upstream's, since the game's autoloads (SaveManager, GameState, Loading, Audio,
   Cfg, ...) are unknown outside the game. Warning "inferred from a Variant" counts as an error there.
-  The 2026-12-06 session's sandbox refused to run a downloaded Godot binary, so the check was
-  skipped; script errors show in the run's `godot.log` instead (grep `^ERROR\|SCRIPT ERROR`).
+  Works in the cloud session: `Godot_v4.7.2-stable_linux.x86_64.zip` from the godotengine/godot
+  GitHub release, checked against its `SHA512-SUMS.txt`. Compare the error set of `git archive HEAD`
+  with the working tree. Script errors of a real run are in its `godot.log` (grep
+  `^ERROR\|SCRIPT ERROR`).
 
 ## Done in 1.0.3 (2026-12-06)
 
@@ -97,35 +102,38 @@ its belt replay off (`mp.set_belt_replay(false)`). Each side logs its own stand'
 game's `sold` signal), what it took back, and the shared `hay_sold`. Pass: shared `hay_sold`
 equals the host stand's sales after every round. Two clean runs in a row on 1.0.3.
 
+## Done in 1.0.4 (2026-12-07)
+
+**Update hint.** The check itself existed since NEEDLE PARTY (`mp.gd _check_for_update`, the
+Latest release of `Xerionty/needle-crew`, asset `NeedleCrew-<v>.zip` and its `digest`; UPDATE NOW
+in `mp_update.gd` downloads, checks sha256 and swaps the folder). It only showed one card at start,
+often during loading. Now `remind_update()` shows "NEEDLE CREW x is out (you have y). F9, then
+UPDATE NOW." when the check answers while the menu or world is up, and again on every arrival in
+the main menu outside a session (at most every 10 min). Strings are English-only via `t_or`, like
+the other update strings. A version mismatch at the hello now names plain versions
+(`plain_version`) and who must update; a host is told when a newer guest was turned away.
+Tested with `dev/mp_updtest.gd` (VERSION lowered to 1.0.2): card and button seen; the owner pressed
+UPDATE NOW and it installed 1.0.3 into the test copy (restored to 1.0.4 afterwards).
+
+**Bug 2 (sell stand on a guest) fixed.** What it really was: host part poses for the stand's sack
+(`Sack/HaySack`) reached the guest from the middle of the host's sack animation at scale 0, and
+`_hold_pins` held them; the guest's sack stayed invisible until its own stand happened to sell.
+Rounds where the guest's own stand sold (taken back) looked fine, which is why it seemed random.
+- `mp_machines.gd _own_sack_part`: on a guest, poses and pins skip the stand's `_sack` subtree;
+  the guest's own stand code runs the sack.
+- `_sale` now carries the host's running strand total and this sale's strands (`[6]`, `[7]`);
+  `_grow_guest_sack` calls the stand's `_earn_notch` with the difference and `_refresh_price_board`.
+- `mp_tables._refresh_stand_board`: the board is written again on the first market and when the
+  market's `ever` lists change.
+- Note: the probe vars `_sack_fill`, `_notches`, `_strand_bank` read 0 on the host too, and the
+  board's `rows()` is empty on both: they do not show what is on screen. Use the pictures.
+- The board looked the same on host and guest in every round; "SELL SOMETHING" stays on the host
+  too until an item (not hay) is sold.
+
+Test: `dev/mp_belttest.gd` now also logs the sack nodes and takes pictures of the stand and the
+board on both sides per round. Two clean runs in a row (results in `docs/QA.md`).
+
 ## Open
-
-### Bug 2 (cosmetic): the sell stand on a guest
-
-**Seen** (owner's screenshots, fresh game, Day 0, V19.17): on the host the stand's hay sack sits on
-the scale and the "TODAY'S PRICES" board shows "LOOSE HAY $0.0278 A STRAND". On the guest there is
-no sack and the board still says "SELL SOMETHING". Selling works.
-
-**Known:**
-- `HaySellingStand` grows/fills its sack per sale (`_earn_notch(strands)`, `_grow_sack`,
-  `_set_sack_fill`, `_sack_fill`, `_notches`, `_launch_sack`).
-- The board is `_buyers_board` (a "BuyersBoard" Node3D; `_price_board` is null); its text comes
-  from the `Buyers` market (`loose_sold()`, `known()`, `to_dict/from_dict`).
-- The market reaches a guest as the `market` table (`mp_tables._apply_special`: `from_dict`, then
-  `GameState.buyers_changed`). Check whether the board listens to that or only refreshes on a
-  sale (`_refresh_price_board`).
-- The mod sends stand fields `_combo` and a made-up `_sale` (`mp_machines.gd`, `_on_stand_sold`
-  on the host, `_apply_stand` on a guest), which replay the celebration only. `_sale` carries no
-  strand count, so the guest cannot grow its sack from it. A lead: add the strands to `_sale` and
-  call `_earn_notch` on the guest.
-- `mp_machines.gd` pins host poses onto stand parts on a guest every frame (`_hold_pins`,
-  `_moved_here`), which may hold the guest's sack where it is.
-- **Learned in 1.0.3:** sales are host-only. A guest's stand that sells hay has the sale taken
-  back, but its own sale code still ran (effect, possibly `_earn_notch`). Keep that in mind when
-  mirroring the sack: the guest may grow it on its own as well as from the host's `_sale`.
-
-**Prepared:** `dev/mp_standprobe.gd` dumps sack/board state on host and guest. Its one run used an
-old save where the sack was already full on both sides: not conclusive. Run it on a fresh pile
-after a host sale; it can be folded into `dev/mp_belttest.gd`, which already sells in four rounds.
 
 ### Smaller items
 - About once per run, the guest still sends the host a `market_sale` (seen in `mp_trace_host.log`
@@ -141,7 +149,7 @@ after a host sale; it can be folded into `dev/mp_belttest.gd`, which already sel
 - Not tested yet: two PCs over Steam relay beyond the 2026-12-06 session with OneTrickTony, more
   than two players, long sessions.
 
-## Release recipe (what 1.0.3 did)
+## Release recipe (what 1.0.3 and 1.0.4 did)
 
 1. Bump `const VERSION` in `mods/needle_party/mp.gd` and the top `CHANGELOG.md` entry.
 2. Zip like `scripts/build_release.ps1`: `NeedleCrew-<v>.zip` (mods, installer\install.ps1,
@@ -149,5 +157,7 @@ after a host sale; it can be folded into `dev/mp_belttest.gd`, which already sel
    (no scripts, its own README). Keep CRLF line endings and the BOM on `install.ps1`. Never ship
    `mp_selftest*`, `mp_probe*`, `mp_report*`, `mp_control*`, `mp_logs*`, `rig.dat`, `native\` or
    binaries. Compare the file list with the previous release zip.
+   1.0.4's zips were built in the cloud session with Python (same names, order and bytes as the
+   1.0.3 zips except the changed files; the manual README is 1.0.3's with the version swapped).
 3. Owner: push the branch, open the PR on github.com, merge, then Releases → Draft a new release,
    tag `v<v>` on `main`, upload both zips. The mod's update check looks at the Latest release.
