@@ -1,6 +1,11 @@
 # Changelog (NEEDLE CREW)
 
-## 1.0.5 (not released yet)
+## 1.0.6 (not released yet)
+- Fixed: hay a guest forked onto a belt (the stand's belt or a conveyor) was lost: each load sold
+  for about one strand. The straws a fork has just let go of were skipped when the guest's belt
+  caught them. They now go to the host's belt and are sold there, like the host's own load.
+
+## 1.0.5 (7 December 2026)
 - CREATE GAME is now CREATE LOBBY (all languages): the button opens a Steam lobby, and the game
   itself starts after that, from CONTINUE, LOAD GAME or NEW GAME. The lobby messages say lobby too.
 - The panel no longer squeezes its content when a scroll bar appears (small screens, long friend

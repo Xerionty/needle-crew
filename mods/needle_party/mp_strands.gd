@@ -658,10 +658,13 @@ func _on_belt_caught(body: Variant, belt: Object) -> void:
 		sid = int(n.get_meta("mp_sid"))  # tracked: the host has a copy under this id
 	else:
 		# Untracked (only straws within RANGE of another player are): it never reached the
-		# host (2026-12-06 test: 15 of 15 lost with the host 28 m away). Only plain loose
-		# straw of the pile: not a copy, not an item, not a needle, not held.
-		if n.has_meta("mp_ghost") or n.has_meta("mp_id") or n.has_meta("needle_index") \
-				or bool(n.get_meta("protected", false)) or not (n is Node3D):
+		# host (2026-12-06 test: 15 of 15 lost with the host 28 m away). Only plain straw of
+		# the pile: not a copy, not an item, not a needle, not a visual only straw.
+		# Not `protected` either: a load a pitchfork has just let go of still is (the tool
+		# held it a moment ago), and the belt catches it all the same. Skipped, every straw
+		# of a guest's fork load the belt caught was lost (2026-12-07 fork test).
+		if n.has_meta("mp_ghost") or n.has_meta("mp_gid") or n.has_meta("mp_id") or n.has_meta("needle_index") \
+				or bool(n.get_meta(LiveStrandManager.META_LOCAL_VISUAL, false)) or not (n is Node3D):
 			return
 		var active: Variant = live.get("_active") if live != null and is_instance_valid(live) else null
 		if not (active is Array) or not (active as Array).has(n):

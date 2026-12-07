@@ -106,6 +106,29 @@ guest round; 1.0.4: 12 to 14). No `rx market_sale` in the host trace (1.0.4: one
 guest's own stand made no sale this run, so the popup hiding and market hold were not reached.
 No script errors.
 
+## Pitchfork loads: dev/mp_forktest.gd (1.0.6)
+
+2026-12-07, game EA V19.17, two copies on one PC over ENet. The game's own Pitchfork: a full
+load (62 strands) scooped at the heap and dumped over the middle of a belt; guest with the host
+near, guest with the host far, then the host (baseline). Only part of any load stays on a belt
+(the belt gathers it into a pile row); the rest lands as a pile beside it, for the host too.
+
+| Run | Where | Guest near | Guest far | Host |
+|---|---|---|---|---|
+| `fork4_mid` (1.0.5) | stand's belt, fresh game | 1 strand, sold at the guest's stand and taken back; host 0 | same | 6 |
+| `fork6_conv2` (fix) | 0.35 m conveyor before the stand, owner's save | 3 | 4 | 6 |
+| `fork7_conv0_fix` (fix) | 8 m conveyor to the stand, owner's save | 7 | 14 | 3 |
+
+1.0.5: the guest's belt caught 4 to 6 straws per load, none went to the host (all were still
+`protected` from the fork). With the fix: every caught straw went over (21 of 21 in `fork7`, guest
+`mp_trace` "on the host now", host `rx straw_board` 21), shared `hay_sold` rose by the same, and the
+piles beside the belt were the same on both sides (`tufts=[100, 54]`). No script errors.
+Results in `D:\FTN-coop-test\runs\fork*`.
+
+Belt test (`dev/mp_belttest.gd`) on 1.0.6, `runs\belt19_106`: shared `hay_sold` equals the host
+stand's sales after every round (14, 28, 42, 56; 1.0.5: 15, 30, 43, 58, the known loss of a straw or
+two that merge into a tuft first), the guest's sack at scale 1, no script errors.
+
 ## Update hint: dev/mp_updtest.gd (1.0.4)
 
 2026-12-07, one copy with `VERSION` set to 1.0.2 against the Latest release v1.0.3: the check found
