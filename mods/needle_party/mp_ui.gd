@@ -610,7 +610,7 @@ func _build_panel() -> void:
 	srow.add_child(_steam_host_btn)
 	srow.add_child(_invite_btn)
 	v.add_child(srow)
-	# NEEDLE CREW: right after CREATE GAME in the main menu, start playing from here
+	# NEEDLE CREW: right after CREATE LOBBY in the main menu, start playing from here
 	_play_box = VBoxContainer.new()
 	_play_box.add_theme_constant_override("separation", 6)
 	_play_box.visible = false
@@ -2692,7 +2692,7 @@ func _find_mp_button(n: Node) -> Button:
 
 
 # ---------------------------------------------------------------- start playing (NEEDLE CREW)
-# After CREATE GAME in the main menu the host used to have to close the panel and find NEW GAME or
+# After CREATE LOBBY in the main menu the host used to have to close the panel and find NEW GAME or
 # LOAD GAME on their own. The panel now offers CONTINUE (newest save), LOAD GAME and NEW GAME.
 
 # The readable save with the newest saved_at, or -1.

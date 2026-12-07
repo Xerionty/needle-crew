@@ -72,6 +72,8 @@ func state(tag: String, s: Node) -> void:
 		(sack as Node3D).is_visible_in_tree() if sack is Node3D and is_instance_valid(sack) else "none",
 		(sack as Node3D).scale if sack is Node3D and is_instance_valid(sack) else "none",
 		ms.get("sack_notched") if ms != null else "?"])
+	w("%s: 1.0.5 popups hidden=%s market rises held=%s" % [tag,
+		ms.get("guest_popups_hidden") if ms != null else "?", ts.get("market_held") if ts != null else "?"])
 	w("%s: board %s" % [tag, board_text(s)])
 	for key in ["_sack", "_sack_body", "_sack_mesh", "_flyer", "_hold"]:
 		var n: Variant = s.get(key)
