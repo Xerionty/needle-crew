@@ -1103,10 +1103,10 @@ func _process_inner(delta: float) -> void:
 	if not mp.is_host:
 		_lift_floor_cap()
 		_watch_aim()
-		_feed_t += delta
-		if _feed_t >= FEED_TICK:
-			_feed_t = 0.0
-			_feed_piles()
+	_feed_t += delta
+	if _feed_t >= FEED_TICK:
+		_feed_t = 0.0
+		_feed_piles()
 	_move_t += delta
 	if _move_t >= MOVE_TICK:
 		_move_t = 0.0
@@ -1130,6 +1130,9 @@ func _process_inner(delta: float) -> void:
 # far from the player despawns). Straws of ours that lie still on or against such a pile go to the
 # host as strands for that pile: taken here, added there (on_pile_feed), and the pile's new size
 # comes back like any change of it.
+# The host the other way round: its straws on a guest's pile (its copy is frozen here too, and
+# the straws stayed loose beside it). The host takes the pile over (host_take, as for a machine's
+# mouth) and puts them in itself.
 const FEED_TICK := 0.5
 const FEED_PAD := 0.45       # around the pile's own reach (0.21 m for 40 strands): what landed on and against it
 const FEED_HIGH := 0.8       # above the pile's foot
@@ -1186,6 +1189,18 @@ func _feed_piles() -> void:
 	for e in piles:
 		var got: Array = e[3]
 		if got.is_empty():
+			continue
+		if mp.is_host:
+			var it: Variant = _by_id.get(int(e[0]))
+			if not host_take(it) or not it.has_method("add_strands"):
+				continue
+			var was := int(it.get("strands"))
+			it.call("add_strands", got.size())
+			var took := clampi(int(it.get("strands")) - was, 0, got.size())
+			for k in took:
+				live.call("consume", got[k])
+			piles_fed += took
+			mp.trace.note_once("host hay on a guest's pile: the host took the pile over and put it in")
 			continue
 		for rb in got:
 			live.call("consume", rb)
