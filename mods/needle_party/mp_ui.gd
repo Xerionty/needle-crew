@@ -367,7 +367,7 @@ func _build_friends(v: VBoxContainer) -> void:
 	_friends_list = VBoxContainer.new()
 	_friends_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_friends_list.add_theme_constant_override("separation", 4)
-	scroll.add_child(_friends_list)
+	_scroll_pad(scroll).add_child(_friends_list)
 	var overlay := _button(mp.t_or("friends_overlay", "OPEN STEAM OVERLAY INSTEAD"), func() -> void: mp.invite_friends())
 	overlay.custom_minimum_size = Vector2(0, 34)
 	_friends_box.add_child(overlay)
@@ -448,6 +448,34 @@ func _field(parent: Control, caption: String, ctl: Control) -> void:
 var _panel_scroll: ScrollContainer
 var _panel_body: VBoxContainer
 
+const SCROLL_GAP := 12.0
+
+
+# NEEDLE CREW: when a scroll bar appears it takes its width off the content, which then sits right
+# against the bar (and the panel's header line got cut off). The content goes in a MarginContainer
+# that keeps SCROLL_GAP free next to a visible bar. Given the card's style box and its normal right
+# margin, the bar and the gap are taken out of that margin instead, so the content keeps its width
+# and nothing moves or wraps when the bar comes and goes.
+func _scroll_pad(scroll: ScrollContainer, card: StyleBoxFlat = null, card_margin: float = 0.0) -> MarginContainer:
+	var pad := MarginContainer.new()
+	pad.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for side: String in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		pad.add_theme_constant_override(side, 0)
+	scroll.add_child(pad)
+	var bar := scroll.get_v_scroll_bar()
+	var fit := func() -> void:
+		if not is_instance_valid(pad) or not is_instance_valid(bar):
+			return
+		var bar_w: float = maxf(bar.size.x, bar.get_combined_minimum_size().x)
+		var gap: float = SCROLL_GAP if bar.visible else 0.0
+		pad.add_theme_constant_override("margin_right", int(gap))
+		if card != null:
+			var used: float = bar_w + gap if bar.visible else 0.0
+			card.content_margin_right = maxf(6.0, card_margin - used)
+	bar.visibility_changed.connect(func() -> void: fit.call_deferred())
+	bar.resized.connect(func() -> void: fit.call_deferred())
+	return pad
+
 
 # The card is as tall as its content, up to the screen height minus a margin.
 func _fit_panel() -> void:
@@ -495,7 +523,7 @@ func _build_panel() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_panel_scroll.add_child(v)
+	_scroll_pad(_panel_scroll, sb, 32.0).add_child(v)
 	_panel_body = v
 	# header: hazard band and kicker on top, the name under it, status right
 	var head := HBoxContainer.new()
@@ -827,7 +855,7 @@ func _build_servers(v: VBoxContainer) -> void:
 	_servers_list = VBoxContainer.new()
 	_servers_list.add_theme_constant_override("separation", 6)
 	_servers_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_servers_list)
+	_scroll_pad(scroll).add_child(_servers_list)
 	# then your own
 	_servers_host_box = VBoxContainer.new()
 	_servers_host_box.add_theme_constant_override("separation", 10)
