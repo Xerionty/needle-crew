@@ -137,21 +137,70 @@ Rounds where the guest's own stand sold (taken back) looked fine, which is why i
 Test: `dev/mp_belttest.gd` now also logs the sack nodes and takes pictures of the stand and the
 board on both sides per round. Two clean runs in a row (results in `docs/QA.md`).
 
+## In progress: 1.0.5 (branch `1.0.5`, 2026-12-07, not released)
+
+`VERSION` is 1.0.5 (1.0.4 players are refused at the hello, as usual).
+- **CREATE LOBBY** (`mp_i18n.gd`, 12 languages): `create_game`, `step_create`, `steam_ready`,
+  `panel_help`, `steam_creating`, `steam_create_failed`, `steam_join_failed`, `steam_join_gone`,
+  `game_created`, `create_first`. "Game" stays where it means the session played in
+  (`left_game`, `host_closed`, `wait_title`, `players_head`). Also `docs/README.txt`.
+- **Scroll bar spacing** (`mp_ui.gd _scroll_pad`): a ScrollContainer shrinks its child by the
+  bar's width, so the content sat against the bar and the header line was cut off. The content of
+  the panel, the friends list and the server list sits in a MarginContainer that keeps
+  `SCROLL_GAP` (12 px) next to a visible bar; for the panel the bar and gap come out of the card's
+  right margin (32), so the content width never changes. Godot's own `scrollbar_v_separation`
+  exists in 4.7.2 but did nothing in a headless test (child stayed width - 8). The helper was
+  checked headless: body 600 px wide and 32 px from the edge with and without the bar, gap 12.
+- **Market after a taken-back sale** (`mp_tables.hold_market`): for 2.5 s after the guest takes a
+  hay sale back, market rises are noted, not sent (`market_held` counts them). An item sale at the
+  guest's stand ends the hold.
+- **Popup of a taken-back sale** (`mp_machines._hide_taken_back_popup`): the popup whose tween is
+  new since the last look is killed and its alpha set to 0; the game sets the colour when it starts
+  a popup again. `guest_popups_hidden` counts them. The register sound still plays (no handle on it).
+- `dev/mp_belttest.gd` logs both counters per round.
+- **Piles on a guest's belt drawn tiny** (owner and OneTrickTony on 1.0.4, 2026-12-07). The
+  row data was right on both sides (kind 1, strands 40: `dev/mp_piletest.gd` belt rounds), the
+  drawing was not: `mp_belt_show._locals_for` scaled a pile's parts like a wad (`_scale_for`,
+  0.39 for 40 strands) and drew the kind's three pile sizes on top of each other. A pile kind
+  has `tuft_parts` = 3 (three sizes + a shadow); the game's `poses_for(kd, strands, 1.0, true)`
+  gives each part its pose (the fitting size, the others at scale 0), and the game's picture is
+  `Transform3D(rest) * pose` (`dev/mp_drawprobe.gd`: equal for every part at 10, 40, 120).
+  `_tuft_locals` does that; `_scales` is now per kind and strands. Pictures alike on both sides.
+- **Hay onto the other side's pile was not merged** (fork worst: the biggest loads). A copy of
+  another player's pile is frozen, and the game's pile code leaves it alone (`takes_straw()`
+  false, `LiveStrandManager._tuft_taking` null): the straws stayed loose beside it in clumps; on
+  the host a guest's were see-through ghosts only, gone once the guest walked off (loose straw
+  despawns far from the player). `mp_props._feed_piles` (every 0.5 s, piles within 40 m): our
+  straws lying still within the pile's `reach()` + 0.45 m, up to 0.8 m above its foot, are taken.
+  A guest sends them as `_rx_pile_feed(id, n, at)`; the host `add_strands` them (what the pile does
+  not take, or all when it is gone, is spawned as loose hay there). The host the other way: it
+  `host_take`s the guest's pile and adds them itself. Pile test: same piles and strands on both
+  sides in every round, nothing loose (1.0.4: 30 loose straws in each of those rounds).
+- New `@rpc` `_rx_pile_feed` in `mp.gd`: 1.0.4 and 1.0.5 must not meet (the version check refuses).
+- Test runs of 2026-12-07 are in `D:\FTN-coop-test\runs\pile1..4_105`, `draw1..2`. Two of the
+  owner's saves were copied (read only) to `save_in\owner_2026-12-07\` (`slot_0` = the old
+  `save_in\slot_0.dat`; `slot_1` = the save from the session with OneTrickTony).
+- Parse check: same error set as 1.0.4 (game-only names).
+  To check in the belt test: the guest's `market rises held` > 0 in a round where its stand sold
+  and no `rx market_sale` right after a round in `mp_trace_host.log`; the guest's stand pictures
+  show no payout popup for its own taken-back sales; shared `hay_sold` still equals the host's sales.
+  Panel: open it on a small window (or with a long friend list) and check the right edge.
+
 ## Open
 
 ### Smaller items
-- About once per run, the guest still sends the host a `market_sale` (seen in `mp_trace_host.log`
-  as `rx market_sale`) right after a round, although its stand sale was taken back and the market
-  noted. It moves prices a little, never money. Likely the game counts the market later than a
-  frame after `sold`, or another path raises the guest's `Buyers` sold counter.
-- The guest's stand still plays its own sale effect for a sale that is taken back (visual only).
 - When two straws merge into a tuft on the guest before reaching the belt, the tuft is not
-  handed over (2 of 15 in a round). Small loss.
+  handed over (2 of 15 in a round). Small loss. Not found from the code alone: the tuft is a
+  prop (`mp_props._on_added` registers it at once, `_on_belt_caught` / `_hand_rider` hand it over
+  on the same reliable channel as its add). Needs the belt-test traces (`item ev=...` lines for
+  `kind=hay_wad`, `mp_trace_guest.log`) to see where it stops.
+- The guest's stand still plays its register sound for a sale that is taken back.
 - `mp_strands.gd` still has the fallback for the stand's belt without a catch (`_belt_check`,
-  `BELT_WAIT_MS`); in the tests every straw came through `caught`. `DIAG := true` in
-  `mp_strands.gd` notes every guest belt decision in `mp_trace`.
-- Not tested yet: two PCs over Steam relay beyond the 2026-12-06 session with OneTrickTony, more
-  than two players, long sessions.
+  `BELT_WAIT_MS`); in the tests every straw came through `caught`. Kept on purpose in 1.0.5: it is
+  the only path for a straw that leaves without a catch, and removing it untested could lose hay.
+  `DIAG` is already false.
+- Not tested yet: two PCs over Steam relay beyond the 2026-12-06 session with OneTrickTony (the
+  owner tests that next), more than two players, long sessions.
 
 ## Release recipe (what 1.0.3 and 1.0.4 did)
 

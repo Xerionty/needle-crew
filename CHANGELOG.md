@@ -1,5 +1,18 @@
 # Changelog (NEEDLE CREW)
 
+## 1.0.5 (not released yet)
+- CREATE GAME is now CREATE LOBBY (all languages): the button opens a Steam lobby, and the game
+  itself starts after that, from CONTINUE, LOAD GAME or NEW GAME. The lobby messages say lobby too.
+- The panel no longer squeezes its content when a scroll bar appears (small screens, long friend
+  lists): the content keeps its width and a gap to the bar, and the header line is no longer cut off.
+- Fixed: a guest's stand that sold hay (taken back since 1.0.3, the host sells all hay) still
+  showed its payout popup, and now and then its sale still nudged the market prices on the host.
+- Fixed: on a guest, hay piles on a belt were drawn at about 40 % of their size (piles looked tiny
+  on the belt for the player who joined). They now look the same as on the host.
+- Fixed: hay thrown onto the other player's pile (a fork or spade load onto the shared heap) never
+  went into that pile: it stayed loose beside it, and the guest's was gone once they walked off.
+  It now goes into the pile, for the guest and for the host.
+
 ## 1.0.4 (7 December 2026)
 - Update hint: when a newer NEEDLE CREW is out, the note now names both versions and comes again
   each time you are back in the main menu (at most every 10 minutes), not only once while the game

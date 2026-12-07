@@ -29,10 +29,10 @@ press UPDATE NOW).
 
 PLAYING
 -------
-Host: F9 (or NEEDLE CREW in the menu) > CREATE GAME, load a save, INVITE FRIENDS.
+Host: F9 (or NEEDLE CREW in the menu) > CREATE LOBBY, load a save, INVITE FRIENDS.
 Friends: accept the invite (F10 or JOIN in the panel), or join from Steam.
 
-  F9          panel: create game, invite friends, connection, disconnect
+  F9          panel: create lobby, invite friends, connection, disconnect
   hold Alt    player list with ping
   Enter       chat
   F10         join a friend's invite

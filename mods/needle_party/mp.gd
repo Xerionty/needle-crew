@@ -4,7 +4,7 @@
 # hand-off and every RPC. Per-world syncing lives in mp_world.gd.
 extends Node
 
-const VERSION := "1.0.4"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
+const VERSION := "1.0.5"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
 # Raised whenever what travels between PCs changes, also between test builds of one
 # version: two TEST zips of 1.2.19 both said "1.2.19", a guest on the newer one waited for
 # belt messages the older host never sent, and every belt jammed. Host and guest must match.
@@ -1618,6 +1618,16 @@ func _rx_prop_rest(ids: PackedInt64Array, xfs: Array) -> void:
 	var p := _props()
 	if p != null:
 		p.on_move(multiplayer.get_remote_sender_id(), ids, xfs)
+
+
+# (1.0.5) Guest -> host: straws of the guest's that landed on pile `id` (not the guest's own);
+# the host puts them into it (mp_props.on_pile_feed).
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _rx_pile_feed(id: int, strands: int, at: Vector3) -> void:
+	_trace("pile_feed")
+	var p := _props()
+	if p != null and is_host:
+		p.on_pile_feed(multiplayer.get_remote_sender_id(), id, strands, at)
 
 
 # A guest's belt took one of its items. Only the host's belts count, so the

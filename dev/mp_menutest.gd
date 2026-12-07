@@ -1,5 +1,5 @@
 extends Node
-# Main-menu lobby check, by hand: the host opens a lobby in the main menu (like CREATE GAME, over
+# Main-menu lobby check, by hand: the host opens a lobby in the main menu (like CREATE LOBBY, over
 # ENet instead of Steam) and stays there; the guest joins it. Then look at the lobby card, press F9
 # on the host and try CONTINUE / LOAD GAME / NEW GAME. Both quit after MP_VIEW_SECS (default 420).
 # Run as mods/needle_party/mp_selftest.gd with MP_SELFTEST=host|guest and a separate APPDATA each.

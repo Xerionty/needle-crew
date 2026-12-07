@@ -74,7 +74,7 @@ class Group:
 	var kind := 0
 	var lvl := 0
 	var sh := false
-	var parts: Array = []        # [{mesh, local (part local, no rest/scale), shape: bool}]
+	var parts: Array = []        # [{mesh, local (part local, no rest/scale), shape: bool, idx: part in its level}]
 	var np := 0
 	var mms: Array[MultiMesh] = []
 	var nodes: Array[MultiMeshInstance3D] = []
@@ -168,7 +168,8 @@ var _active_at := 0
 var _drawn_ok := false           # at least one kind could be drawn
 var _kds := {}                   # kind -> [levels, cuts, base_scale, exact_cuts, rest, shadow_part, by_strands]
 var _locs := {}                  # group key * 4096 + strands -> Array[Transform3D]
-var _scales := {}
+var _scales := {}                # kind * 65536 + strands -> scale of a by-strands kind
+var _tuft_poses := {}            # kind * 65536 + strands -> the game's poses_for (a pile's parts)
 var _buf := PackedFloat32Array()
 var _host: Object = null
 var _check_at := -100000
@@ -1851,7 +1852,7 @@ func _group(kind: int, lvl: int, sh: bool) -> Group:
 			continue
 		if p == shape and not sh:
 			continue   # no shadow for this belt: the shape part draws nothing
-		g.parts.append({"mesh": part["mesh"], "local": part.get("local", Transform3D()), "shape": p == shape})
+		g.parts.append({"mesh": part["mesh"], "local": part.get("local", Transform3D()), "shape": p == shape, "idx": p})
 	g.np = g.parts.size()
 	var holder := _holder()
 	for p in g.np:
@@ -1929,18 +1930,53 @@ func _grow(g: Group) -> void:
 		_gdirty[x.gi] = 1
 
 
+# (1.0.5) A hay pile (kind TUFT) is not one model scaled by its strands: the game's drawer has three
+# pile sizes and a shadow as parts of the kind (tuft_parts), and poses_for(kd, strands) shows the
+# one that fits at its size and the others at scale 0. Scaled like a wad (cube root of strands / 50
+# x 0.42: 0.39 for 40 strands, all three sizes on top of each other), every pile on a guest's belt
+# was drawn at about 40 % of the host's (2026-12-07, owner's report, mp_piletest belt rounds).
+# The game's picture of a pile part is rest x poses_for[part] (mp_drawprobe: equal for every part
+# at 10, 40 and 120 strands), so that is used here. Any other kind as before.
+func _tuft_locals(g: Group, kd: Array, strands: int) -> Variant:
+	var obj: Variant = kd[7]
+	if not (obj is Object) or int(_num((obj as Object).get("tuft_parts"), 0.0)) <= 0:
+		return null
+	var host := _drawer_host()
+	if host == null or not host.has_method("poses_for"):
+		return null
+	var key := g.kind * 65536 + clampi(strands, 0, 65535)
+	var poses: Variant = _tuft_poses.get(key)
+	if poses == null:
+		poses = host.call("poses_for", obj, strands, 1.0, true)
+		_tuft_poses[key] = poses
+	if not (poses is Array):
+		return null
+	var rest := Transform3D(kd[4] as Basis, Vector3.ZERO)
+	var out: Array = []
+	for p in g.np:
+		var idx := int(g.parts[p].get("idx", p))
+		if idx >= (poses as Array).size() or not ((poses as Array)[idx] is Transform3D):
+			return null
+		out.append(rest * ((poses as Array)[idx] as Transform3D))
+	return out
+
+
 func _locals_for(g: Group, strands: int) -> Array:
 	var kd := _kd(g.kind)
+	var tl: Variant = _tuft_locals(g, kd, strands)
+	if tl is Array:
+		return tl
 	var scale := 1.0
 	if bool(kd[6]):
-		var sv: Variant = _scales.get(strands)
+		var sk := g.kind * 65536 + clampi(strands, 0, 65535)
+		var sv: Variant = _scales.get(sk)
 		if sv == null:
 			var host := _drawer_host()
 			if host != null and host.has_method("_scale_for") and kd[7] != null:
 				sv = float(host.call("_scale_for", kd[7], strands))
 			else:
 				sv = pow(maxf(float(strands), 1.0) / 50.0, 1.0 / 3.0) * 0.42
-			_scales[strands] = sv
+			_scales[sk] = sv
 		scale = float(sv)
 	var rest := Transform3D(kd[4] as Basis, Vector3.ZERO)
 	var scaling := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * scale), Vector3.ZERO)
@@ -1960,6 +1996,7 @@ func _free_groups() -> void:
 	_locs.clear()
 	_kds.clear()
 	_scales.clear()
+	_tuft_poses.clear()
 	_buf = PackedFloat32Array()
 	_box = AABB()
 	_drawn_ok = false
