@@ -78,6 +78,34 @@ after the host's round and the pictures showed an empty scale plate. The price b
 same on host and guest in every round. One `rx market_sale` in the host trace per run (known, moves
 prices only).
 
+## Hay piles: dev/mp_piletest.gd (1.0.5)
+
+2026-12-07, game EA V19.17, two copies on one PC over ENet, fresh Day-0 game (`runs\pile1`,
+`pile2` on 1.0.4; `pile3_105`, `pile4_105` on 1.0.5). Strands in piles / loose straws near the
+spot after each round, the same on host and guest unless noted:
+
+```
+                    1.0.4                                   1.0.5 (final)
+host_drop     A: 40 in a pile                          A: 40 in a pile
+guest_drop    B: 40 in a pile                          B: 40 in a pile
+guest_onto_a  A: 40 + 30 loose (host: 30 ghosts)       A: 70 in the host's pile, 0 loose
+host_onto_b   B: 40 + a new pile of 30 (or 30 loose)   B: 70 in the pile (host took it over), 0 loose
+guest_pour    C: 40 in a pile                          C: 40 in a pile
+host_pour     D: 40 in a pile                          D: 40 in a pile
+belt          guest draws piles at ~40 % size          guest's belt pictures equal the host's
+```
+
+No script errors. `dev/mp_drawprobe.gd`: the game's pile picture is rest x poses_for[part] for
+every part at 10, 40 and 120 strands; a copy of the other side's pile has takes_straw() false.
+
+## Belt and stand test on 1.0.5
+
+2026-12-07, `dev/mp_belttest.gd` with the 1.0.5 build: host stand sales / shared `hay_sold`:
+far 15/15, near 30/30, host 43/43, off 58/58 (the guest's 15 straws arrived in full in every
+guest round; 1.0.4: 12 to 14). No `rx market_sale` in the host trace (1.0.4: one per run). The
+guest's own stand made no sale this run, so the popup hiding and market hold were not reached.
+No script errors.
+
 ## Update hint: dev/mp_updtest.gd (1.0.4)
 
 2026-12-07, one copy with `VERSION` set to 1.0.2 against the Latest release v1.0.3: the check found

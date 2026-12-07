@@ -158,7 +158,29 @@ board on both sides per round. Two clean runs in a row (results in `docs/QA.md`)
   new since the last look is killed and its alpha set to 0; the game sets the colour when it starts
   a popup again. `guest_popups_hidden` counts them. The register sound still plays (no handle on it).
 - `dev/mp_belttest.gd` logs both counters per round.
-- **Not yet run in the game.** Parse check: same error set as 1.0.4 (game-only names).
+- **Piles on a guest's belt drawn tiny** (owner and OneTrickTony on 1.0.4, 2026-12-07). The
+  row data was right on both sides (kind 1, strands 40: `dev/mp_piletest.gd` belt rounds), the
+  drawing was not: `mp_belt_show._locals_for` scaled a pile's parts like a wad (`_scale_for`,
+  0.39 for 40 strands) and drew the kind's three pile sizes on top of each other. A pile kind
+  has `tuft_parts` = 3 (three sizes + a shadow); the game's `poses_for(kd, strands, 1.0, true)`
+  gives each part its pose (the fitting size, the others at scale 0), and the game's picture is
+  `Transform3D(rest) * pose` (`dev/mp_drawprobe.gd`: equal for every part at 10, 40, 120).
+  `_tuft_locals` does that; `_scales` is now per kind and strands. Pictures alike on both sides.
+- **Hay onto the other side's pile was not merged** (fork worst: the biggest loads). A copy of
+  another player's pile is frozen, and the game's pile code leaves it alone (`takes_straw()`
+  false, `LiveStrandManager._tuft_taking` null): the straws stayed loose beside it in clumps; on
+  the host a guest's were see-through ghosts only, gone once the guest walked off (loose straw
+  despawns far from the player). `mp_props._feed_piles` (every 0.5 s, piles within 40 m): our
+  straws lying still within the pile's `reach()` + 0.45 m, up to 0.8 m above its foot, are taken.
+  A guest sends them as `_rx_pile_feed(id, n, at)`; the host `add_strands` them (what the pile does
+  not take, or all when it is gone, is spawned as loose hay there). The host the other way: it
+  `host_take`s the guest's pile and adds them itself. Pile test: same piles and strands on both
+  sides in every round, nothing loose (1.0.4: 30 loose straws in each of those rounds).
+- New `@rpc` `_rx_pile_feed` in `mp.gd`: 1.0.4 and 1.0.5 must not meet (the version check refuses).
+- Test runs of 2026-12-07 are in `D:\FTN-coop-test\runs\pile1..4_105`, `draw1..2`. Two of the
+  owner's saves were copied (read only) to `save_in\owner_2026-12-07\` (`slot_0` = the old
+  `save_in\slot_0.dat`; `slot_1` = the save from the session with OneTrickTony).
+- Parse check: same error set as 1.0.4 (game-only names).
   To check in the belt test: the guest's `market rises held` > 0 in a round where its stand sold
   and no `rx market_sale` right after a round in `mp_trace_host.log`; the guest's stand pictures
   show no payout popup for its own taken-back sales; shared `hay_sold` still equals the host's sales.
