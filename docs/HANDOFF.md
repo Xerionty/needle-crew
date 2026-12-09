@@ -238,7 +238,7 @@ load onto a conveyor to the stand sold for about one strand).
   `kit\tc_backup_2026-12-09\`, every tried version in `kit\v107_mag\`.
 - Not covered: a player's real put-back of a needle into the drawer (the test calls `rebank()`).
 
-## In test: 1.0.9 (branch `fix/guest-bank-watch-cost`, 2026-12-09, not released)
+## In test: 1.0.9 (branch `fix/guest-bank-watch-cost`, 2026-12-09, not released, issue #14)
 
 Report: belt items near a guest "stutter": a little, stand, jump, several times a second. A friend
 (guest, i5-8600K + GTX 1060, ~45 fps in the owner's factory) sees it in every session; the owner as
@@ -289,7 +289,7 @@ install.bat also removes `belt_replay_off` from the guest's `mp_settings.cfg`). 
 The friend's `settings.cfg` may still have `frame_step=false` from the test (harmless; `frame step ON
 (back to normal).bat` sets it back).
 
-Pass (not done yet): a session with the friend as guest, video of his screen at the busy belts: items
+Pass (not done yet, issue #14; the PR closes it with `Fixes #14`): a session with the friend as guest, video of his screen at the busy belts: items
 glide; his `mp_trace.log` `belt min` lines: `snapped` well under 20 %. Then PR, release 1.0.9.
 If it still stutters: the drawn-frame measure in `mp_lagtest.gd` (stood %) stayed ~80 % in every
 variant, also with the fix: either it counts queues that also stand on the host (likely), or the
