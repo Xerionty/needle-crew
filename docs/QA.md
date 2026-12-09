@@ -138,7 +138,7 @@ two that merge into a tuft first), the guest's sack at scale 1, no script errors
 never made the doubled row that set the bug off: a real session where the guest's replay falls back
 is the real check.
 
-## Scanner drawer on a guest (1.0.7, issue #10)
+## Scanner drawer on a guest (1.0.8, issue #10)
 
 2026-12-09, `dev/mp_drawertest.gd` (fresh Day-0 game, the host places a scanner and banks needle
 1, the guest takes it with the game's own `NeedleDrawer`). Without the fix (`runs\drawer1`): the
@@ -152,7 +152,7 @@ found no card, the host has the guest as the needle's holder. The put back went 
 The put used `rebank()` directly, which leaves the needle in the hand: a player's real put (the
 game's own way of handing a needle back to the drawer) is not covered.
 
-## Forcetron near another player (1.0.7, issue #6)
+## Forcetron near another player (1.0.8, issue #6)
 
 2026-12-09, `dev/mp_magnettest.gd` (fresh Day-0 game, the host pulls 6 hay bales; the Forcetron
 does not take buckets: `pulls_kind("bucket")` is false). Before the fix (`runs\mag5`): host alone

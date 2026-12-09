@@ -1,10 +1,6 @@
 # Changelog (NEEDLE CREW)
 
-## 1.0.7 (not released yet)
-- Fixed: on a guest, hay now and then vanished from belts (or a belt looked empty until F8), with
-  hundreds of `remove_at` errors in the log. When the host's belt update found a doubled row on
-  the guest's belt, that row was taken off twice: the second time took the next row of hay off
-  instead, or failed at the end of the belt. Each row is now taken off once (issue #8).
+## 1.0.8 (9 December 2026)
 - Fixed: needles a guest took out of a scanner's drawer were duplicated. The drawer's list only
   went from the host to the guest, so the needle came back into the guest's drawer a few seconds
   later and could be taken again and again. A guest's take (and a needle put back) now goes to
@@ -13,6 +9,12 @@
   game's "on hold" mark on items near other players (so the floor clean-up spares them), and the
   Forcetron passes over items on hold. Items the host's Forcetron can reach no longer get that
   mark (they are close to the host, so the clean-up spares them anyway) (issue #6).
+
+## 1.0.7 (9 December 2026)
+- Fixed: on a guest, hay now and then vanished from belts (or a belt looked empty until F8), with
+  hundreds of `remove_at` errors in the log. When the host's belt update found a doubled row on
+  the guest's belt, that row was taken off twice: the second time took the next row of hay off
+  instead, or failed at the end of the belt. Each row is now taken off once (issue #8).
 
 ## 1.0.6 (7 December 2026)
 - Fixed: hay a guest forked onto a belt (the stand's belt or a conveyor) was lost: each load sold

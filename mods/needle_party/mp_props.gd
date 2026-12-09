@@ -106,7 +106,7 @@ const HOLD_META := "hold_until"   # LiveStrandManager.META_HOLD_UNTIL (not in ev
 const KEEP_M := 12.0       # Cfg.PROP_KEEP_DIST
 const KEEP_HOLD_S := 1.5   # outlasts a few ticks; lapses on its own once nobody is near
 var _keep_t := 0.0
-# (1.0.7, issue #6) The Forcetron passes over an item on hold (its _keeps() says no), so with a
+# (1.0.8, issue #6) The Forcetron passes over an item on hold (its _keeps() says no), so with a
 # guest standing near, the host's Forcetron pulled nothing there (dev/mp_magnettest.gd: 0 of 6
 # bales with the guest beside them, 6 of 6 with the mark wiped). Items the host's Forcetron can
 # reach get no mark from us, and lose ours: they are within FORCE_REACH of the host's player,
