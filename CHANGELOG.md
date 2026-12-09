@@ -10,6 +10,17 @@
   0.25 to 1 s, but the guest was told to move their rows for one belt step only (~0.1 s): the rows
   stood still for the rest of the time and jumped at the next word. The host now tells the guest to
   keep them moving until the next word is due. Host only: it helps guests on older versions too.
+- Fixed: items and hay queued on a belt (into a machine, a jam or the next belt) moved in steps
+  for a guest: a little, stop, jump, about eight times a second. The host told the guest only how
+  much room a queue had at the belt's last step, not that the thing in front moves on during the
+  step, so the guest's queue stood until the next word. The host's own smooth belt drawing already
+  adds that room (that is why it looked fine for the host and in single player); the guest now
+  gets it too. Faster belts showed it more. Host only.
+- Fixed: belt items near a guest went a little, stood, jumped on, several times a second (worst on
+  slower PCs). The host's belt updates reach a guest in bursts about every 0.1 s, but each update let
+  the guest move the items for only ~0.06 s: in a test with the owner's factory the items stood in
+  57-71 % of frames. The guest now carries them on for 0.15 s past an update (they still stop at a
+  jam, a machine or the item ahead): 18 %, and nothing stands between updates. Guest only.
 
 ## 1.0.8 (9 December 2026)
 - Fixed: needles a guest took out of a scanner's drawer were duplicated. The drawer's list only
