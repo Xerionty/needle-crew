@@ -5,6 +5,11 @@
   scanners). The guest copied every scanner's needle drawer and compared it every frame, to see
   a needle taken out. It now compares the drawer as the game keeps it and only copies it when it
   changed. The check also shows up in the mod's slow-frame notes now (`machines.banks`).
+- Fixed: hay on belts jumped forward in steps for a guest near a busy part of the factory. When the
+  host's belt stream goes over its budget, belts 10 to 40 m from the guest get a word only every
+  0.25 to 1 s, but the guest was told to move their rows for one belt step only (~0.1 s): the rows
+  stood still for the rest of the time and jumped at the next word. The host now tells the guest to
+  keep them moving until the next word is due. Host only: it helps guests on older versions too.
 
 ## 1.0.8 (9 December 2026)
 - Fixed: needles a guest took out of a scanner's drawer were duplicated. The drawer's list only

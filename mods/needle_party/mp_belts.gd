@@ -2301,7 +2301,13 @@ func _st_send(pid: int, ps: Dictionary, bd: Array, now: int) -> void:
 			ints.append(stat_k.size())
 			ints.append_array(seqs)
 			ls.append(lead)
-			ls.append(far_keep if far else (keepalive / 1000.0 + 0.6 if co else cap))
+			# (1.0.9) a near belt held back by the budget (gap) gets its next word up to `gap` ms
+			# later: its rows must go on that long, not only the step's length. With the step's
+			# length (+ ST_SLACK) they stood for most of the gap and jumped at the next word, all the
+			# time on a guest near a busy part of the factory (rows snapping, ~1 in 4 corrections).
+			# Host only: the guest already carries rows on for whatever `cap` says.
+			var near_keep := maxf(cap, gap / 1000.0 + 0.1) if gap > 0 else cap
+			ls.append(far_keep if far else (keepalive / 1000.0 + 0.6 if co else near_keep))
 			for k in stat_k:
 				var i := f + k
 				ints.append(k)
