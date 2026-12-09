@@ -1484,6 +1484,14 @@ func _restore(path: Node, rows: Array, synced := false) -> void:
 			gone_seqs[int(run.seq_of(i))] = float(run.s_of(i))
 	drop.append_array(nudge_at)
 	drop.append_array(dup_at)
+	# (1.0.7, issue #8) each index once: a second body of a row (dup_at) whose seq the host no
+	# longer names is also in the gone list above. Taken off twice, the second remove_at took
+	# the next row off instead (hay vanished from the guest's belts) or, at the end of the
+	# belt, failed ("i >= n_rows()", hundreds of times a session).
+	var once := {}
+	for i in drop:
+		once[i] = true
+	drop = once.keys()
 	drop.sort()
 	drop.reverse()
 	var n_before := int(run.count())
