@@ -872,7 +872,9 @@ func _process_inner(delta: float) -> void:
 		_drain_poses()
 		mp.perf("machines.drain_poses", Time.get_ticks_usec() - _tp_guest)
 		# before the host's fields: a take from a scanner drawer this frame is ours, not theirs
+		_tp_guest = Time.get_ticks_usec()
 		_watch_banks()
+		mp.perf("machines.banks", Time.get_ticks_usec() - _tp_guest)
 		_tp_guest = Time.get_ticks_usec()
 		_drain_fields()
 		mp.perf("machines.drain_fields", Time.get_ticks_usec() - _tp_guest)
@@ -1956,7 +1958,7 @@ func on_edit(from: int, batch: Dictionary) -> void:
 # still settled by the needle claim in mp_world: two players taking the same needle at once
 # end with one of them holding it.
 const BANK_PEND_MS := 4000
-var _bank_seen := {}   # guest: scanner key -> [node, its list as we last left it]
+var _bank_seen := {}   # guest: scanner key -> [node, its list as we last left it (raw, as the game keeps it)]
 var _bank_pend := {}   # guest: scanner key -> {entry: [true = taken, false = put back, msec]}
 var bank_reqs := 0     # test counters: drawer changes a guest sent / the host took
 var bank_done := 0
@@ -1973,14 +1975,20 @@ func _watch_banks() -> void:
 		if not (n is Node3D) or not is_instance_valid(n):
 			continue
 		var key := _key("scanners", n as Node3D)
-		var cur: Variant = _bank_list((n as Node).get("banked"))
+		# (1.0.9) compare the game's own value first and only turn it into an Array when it
+		# changed. 1.0.8 copied every drawer into an Array (and compared those) every frame:
+		# with many full scanners that took most of the guest's frame (~7 fps on a guest).
+		var raw: Variant = (n as Node).get("banked")
+		var seen: Variant = _bank_seen.get(key)
+		if seen is Array and (seen as Array)[0] == n and _bank_same((seen as Array)[2], raw):
+			continue
+		var cur: Variant = _bank_list(raw)
 		if cur == null:
 			continue
 		# Watched from the first sight, before the host's first field update: the list a new
 		# copy starts with is the host's too (the build data), and a scanner here is stopped
 		# and never fills its own drawer. Waiting for the fields missed a take made in the
 		# first second after the scanner appeared (dev/mp_drawertest.gd, runs\drawer1).
-		var seen: Variant = _bank_seen.get(key)
 		if not (seen is Array) or (seen as Array)[0] != n:
 			_bank_note(key, n as Node)
 			continue
@@ -1997,9 +2005,17 @@ func _watch_banks() -> void:
 
 
 func _bank_note(key: String, n: Node) -> void:
-	var cur: Variant = _bank_list(n.get("banked"))
+	var raw: Variant = n.get("banked")
+	var cur: Variant = _bank_list(raw)
 	if cur != null:
-		_bank_seen[key] = [n, cur]
+		# packed arrays are copy-on-write: keeping the value is cheap and later writes by the
+		# game do not change it. A plain Array is shared, so that one gets its own copy.
+		_bank_seen[key] = [n, cur, (raw as Array).duplicate() if raw is Array else raw]
+
+
+# Same drawer list as the one we kept? Native compare, no copy (the per-frame path).
+func _bank_same(kept: Variant, raw: Variant) -> bool:
+	return typeof(kept) == typeof(raw) and kept == raw
 
 
 # The drawer list as a plain Array (the game may keep it as a packed array: `is Array` is

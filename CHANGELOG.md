@@ -1,5 +1,11 @@
 # Changelog (NEEDLE CREW)
 
+## 1.0.9 (9 December 2026)
+- Fixed: since 1.0.8 the game stuttered badly for a guest (about 7 frames a second with many
+  scanners). The guest copied every scanner's needle drawer and compared it every frame, to see
+  a needle taken out. It now compares the drawer as the game keeps it and only copies it when it
+  changed. The check also shows up in the mod's slow-frame notes now (`machines.banks`).
+
 ## 1.0.8 (9 December 2026)
 - Fixed: needles a guest took out of a scanner's drawer were duplicated. The drawer's list only
   went from the host to the guest, so the needle came back into the guest's drawer a few seconds
