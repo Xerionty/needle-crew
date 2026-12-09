@@ -1500,6 +1500,15 @@ func _rx_needle_req(kind: String, idx: int, pos: Vector3) -> void:
 		world_sync.on_needle_req(multiplayer.get_remote_sender_id(), kind, idx, pos)
 
 
+# (1.0.7, issue #10) Guest -> host: a needle taken out of a scanner drawer ("take") or put back
+# ("put"). Same channel as _rx_needle_req, so it lands before the needle's own spawn and claim.
+@rpc("any_peer", "call_remote", "reliable", 3)
+func _rx_bank_req(key: String, kind: String, entry: Variant) -> void:
+	_trace("bank_req")
+	if is_host and world_sync != null and world_sync.machines_sync != null:
+		world_sync.machines_sync.on_bank_req(multiplayer.get_remote_sender_id(), key, kind, entry)
+
+
 @rpc("any_peer", "call_remote", "reliable", 0)
 func _rx_event(kind: String, data: Dictionary) -> void:
 	_trace("event", data.size())

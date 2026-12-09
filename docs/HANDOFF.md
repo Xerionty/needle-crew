@@ -219,6 +219,26 @@ load onto a conveyor to the stand sold for about one strand).
   Also from that video: the guest's pile at the belt start that the host did not see. In every test
   the piles beside the belt matched on both sides; check it again over Steam relay.
 
+## In progress: 1.0.7 (2026-12-09, not released)
+
+Issue #8 (belt rows taken off twice, PR #12) is merged. Since then:
+- **#10, scanner drawer on a guest** (`mp_machines.gd`, "scanner drawer" section; new `@rpc`
+  `_rx_bank_req` in `mp.gd` on the needle channel 3). `banked` (a `PackedInt32Array` of needle
+  indices) only went host -> guest, so a guest's take came back with the next full field pass and
+  could be taken again. The guest now watches each scanner's list (`_watch_banks`, from the game's
+  own `builds.scanners`, every frame, before the host's fields), sends each take or put, and keeps
+  it against the host's older word for up to `BANK_PEND_MS`. The host changes its list and says it
+  back at once. Who holds the needle is still the needle claim in `mp_world`.
+- **#6, host's Forcetron near another player** (`mp_props.gd _keep_near_players`). The 1.2.19
+  floor-cap keep mark (`hold_until`) makes the Forcetron's `_keeps()` refuse an item. Items in
+  reach of the host's active Forcetron get no mark and lose ours (`_kept`, only marks we set).
+  The issue's lead (`prop_claim` bursts / guest ownership) was ruled out by the test.
+- Tests: `dev/mp_drawertest.gd`, `dev/mp_magnettest.gd` (results in `docs/QA.md`, runs in
+  `D:\FTN-coop-test\runs\drawer*`, `mag*`). The test copy is this working tree's mod with
+  `mp_selftest.gd` = `dev/mp_drawertest.gd`; the files it replaced are in
+  `kit\tc_backup_2026-12-09\`, every tried version in `kit\v107_mag\`.
+- Not covered: a player's real put-back of a needle into the drawer (the test calls `rebank()`).
+
 ## Open
 
 ### Smaller items

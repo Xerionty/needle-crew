@@ -871,6 +871,8 @@ func _process_inner(delta: float) -> void:
 		var _tp_guest := Time.get_ticks_usec()
 		_drain_poses()
 		mp.perf("machines.drain_poses", Time.get_ticks_usec() - _tp_guest)
+		# before the host's fields: a take from a scanner drawer this frame is ours, not theirs
+		_watch_banks()
 		_tp_guest = Time.get_ticks_usec()
 		_drain_fields()
 		mp.perf("machines.drain_fields", Time.get_ticks_usec() - _tp_guest)
@@ -1494,6 +1496,12 @@ func _apply_fields_of(host_key: String, diff: Dictionary) -> void:
 	var n: Variant = _nodes.get(key)
 	if n == null or not is_instance_valid(n):
 		return
+	# (issue #10) a scanner drawer's needles: keep our own takes and puts the host has not
+	# answered yet (the host's word for everything else)
+	var bank_in: bool = diff.has("banked") and _bank_list(diff["banked"]) != null and not mp.is_host
+	if bank_in:
+		diff = diff.duplicate()
+		diff["banked"] = _bank_filter(key, diff["banked"])
 	# remember what the host says, so a guest can tell a setting the player
 	# just changed from one the host handed down
 	var known: Dictionary = _theirs.get(key, {})
@@ -1543,6 +1551,8 @@ func _apply_fields_of(host_key: String, diff: Dictionary) -> void:
 		if not NEAR_ONLY.has(String(f)):
 			changed = true
 	_theirs[key] = known
+	if bank_in:
+		_bank_note(key, n as Node)
 	if _is_smelter(n):
 		_drive_smelter(n as Node)
 	if changed:
@@ -1929,6 +1939,171 @@ func on_edit(from: int, batch: Dictionary) -> void:
 	# answer straight away instead of on the next tick: the guest who flipped
 	# the switch, and everyone else, see it within one round trip
 	_settings_t = SETTINGS_TICK
+
+
+# ---------------------------------------------------------------- scanner drawer (issue #10)
+# A scanner keeps the needles it found in its drawer (`banked`, needle indices). The list went
+# from the host to guests only. A guest who took a needle from the drawer took it off its own
+# copy of the list; the host's still had it, so the next full field pass (FIELDS_FULL_TICK) put
+# the card back and the same needle could be taken again and again ("needle 1 is already in
+# the world" on the guest, 11 takes of one needle in the 2026-12-08 session). A needle put back
+# (rebank) was lost the other way round: the host's list wiped it, and the needle's "gone"
+# took it out of the world.
+# Now a guest hands every take and put to the host (_rx_bank_req, on the needle channel, so
+# it reaches the host before the needle's own spawn/claim/gone). The host changes its list and
+# says it back at once. Until then the guest keeps its own change against the host's older
+# word (BANK_PEND_MS at most; after that the host's list wins). Who holds the needle itself is
+# still settled by the needle claim in mp_world: two players taking the same needle at once
+# end with one of them holding it.
+const BANK_PEND_MS := 4000
+var _bank_seen := {}   # guest: scanner key -> [node, its list as we last left it]
+var _bank_pend := {}   # guest: scanner key -> {entry: [true = taken, false = put back, msec]}
+var bank_reqs := 0     # test counters: drawer changes a guest sent / the host took
+var bank_done := 0
+
+
+# Guest, every frame: what the player took out of (or put into) a scanner drawer here.
+func _watch_banks() -> void:
+	# the game's own list, not _nodes: a scanner placed a moment ago is not in _nodes until
+	# the next rescan (every 2 s), and a take in that time went unseen. Same key as _rescan.
+	var arr: Variant = builds.get("scanners") if builds != null and is_instance_valid(builds) else null
+	if not (arr is Array):
+		return
+	for n in arr:
+		if not (n is Node3D) or not is_instance_valid(n):
+			continue
+		var key := _key("scanners", n as Node3D)
+		var cur: Variant = _bank_list((n as Node).get("banked"))
+		if cur == null:
+			continue
+		# Watched from the first sight, before the host's first field update: the list a new
+		# copy starts with is the host's too (the build data), and a scanner here is stopped
+		# and never fills its own drawer. Waiting for the fields missed a take made in the
+		# first second after the scanner appeared (dev/mp_drawertest.gd, runs\drawer1).
+		var seen: Variant = _bank_seen.get(key)
+		if not (seen is Array) or (seen as Array)[0] != n:
+			_bank_note(key, n as Node)
+			continue
+		var was: Array = (seen as Array)[1]
+		if was == cur:
+			continue
+		for e in was:
+			if not (cur as Array).has(e):
+				_bank_req(key, "take", e)
+		for e in cur:
+			if not was.has(e):
+				_bank_req(key, "put", e)
+		_bank_note(key, n as Node)
+
+
+func _bank_note(key: String, n: Node) -> void:
+	var cur: Variant = _bank_list(n.get("banked"))
+	if cur != null:
+		_bank_seen[key] = [n, cur]
+
+
+# The drawer list as a plain Array (the game may keep it as a packed array: `is Array` is
+# false for those, and the first try of this fix never saw a take), and back to its own type.
+func _bank_list(v: Variant) -> Variant:
+	if v is Array:
+		return (v as Array).duplicate(true)
+	if v is PackedInt32Array or v is PackedInt64Array or v is PackedFloat32Array:
+		return Array(v)
+	return null
+
+
+func _bank_like(model: Variant, a: Array) -> Variant:
+	if model is PackedInt32Array:
+		return PackedInt32Array(a)
+	if model is PackedInt64Array:
+		return PackedInt64Array(a)
+	if model is PackedFloat32Array:
+		return PackedFloat32Array(a)
+	if model is Array:
+		var out := (model as Array).duplicate()
+		out.clear()
+		for e in a:
+			out.append(e)
+		return out
+	return a
+
+
+func _bank_req(key: String, kind: String, entry: Variant) -> void:
+	var pend: Dictionary = _bank_pend.get(key, {})
+	pend[entry] = [kind == "take", Time.get_ticks_msec()]
+	_bank_pend[key] = pend
+	bank_reqs += 1
+	if mp.trace != null:
+		mp.trace.act("ev=bank_%s m=%s needle=%s" % [kind, _mid(key), str(entry)])
+	mp._rx_bank_req.rpc_id(1, key, kind, entry)
+
+
+# Guest: the host's drawer list with our own unanswered takes and puts kept.
+func _bank_filter(key: String, theirs: Variant) -> Variant:
+	var pend: Dictionary = _bank_pend.get(key, {})
+	var got: Variant = _bank_list(theirs)
+	if pend.is_empty() or got == null:
+		return theirs
+	var out: Array = got
+	var now := Time.get_ticks_msec()
+	for e in pend.keys():
+		var took: bool = bool(pend[e][0])
+		if now - int(pend[e][1]) > BANK_PEND_MS:
+			pend.erase(e)   # no answer in time: the host's list wins
+		elif took and out.has(e):
+			out.erase(e)    # the host has not taken it off yet
+		elif took:
+			pend.erase(e)   # gone there too: settled
+		elif not out.has(e):
+			out.append(e)   # not back in there yet
+		else:
+			pend.erase(e)   # back in there too: settled
+	if pend.is_empty():
+		_bank_pend.erase(key)
+	return _bank_like(theirs, out)
+
+
+# Host: a guest took a needle out of a scanner drawer, or put one back.
+func on_bank_req(from: int, guest_key: String, kind: String, entry: Variant) -> void:
+	if not mp.is_host or not mp.players.has(from):
+		return
+	var key := _local_key(guest_key)
+	var n: Variant = _nodes.get(key)
+	if n == null or not is_instance_valid(n) or String(_group.get(key, "")) != "scanners":
+		return
+	var list: Variant = (n as Node).get("banked")
+	var got: Variant = _bank_list(list)
+	if got == null:
+		return
+	var arr: Array = got
+	var ok := false
+	if kind == "take" and arr.has(entry):
+		arr.erase(entry)
+		ok = true
+	elif kind == "put" and not arr.has(entry):
+		# only a needle nobody else holds (the guest's own claim counts as theirs)
+		var holder := 0
+		var ws: Variant = mp.world_sync
+		if entry is int and ws != null and is_instance_valid(ws) and ws.has_method("_holder_of"):
+			holder = int(ws.call("_holder_of", int(entry)))
+		if holder == 0 or holder == from:
+			arr.append(entry)
+			ok = true
+	if ok:
+		if list is Array:
+			(list as Array).assign(arr)
+		else:
+			(n as Node).set("banked", _bank_like(list, arr))
+		bank_done += 1
+		if (n as Node).has_method("_refresh_screen"):
+			(n as Node).call("_refresh_screen")
+	if mp.trace != null:
+		mp.trace.act("ev=bank_%s m=%s needle=%s by=guest %s" % [kind, _mid(key), str(entry), "ok" if ok else "refused"])
+	# say our list back now, taken or not: a refused take puts the card back on the guest
+	var was: Dictionary = _vals.get(key, {})
+	was.erase("banked")
+	_vals[key] = was
+	_send_fields(false, [key])
 
 
 # ---------------------------------------------------------------- jams
