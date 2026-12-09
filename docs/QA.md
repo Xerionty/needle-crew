@@ -129,6 +129,15 @@ Belt test (`dev/mp_belttest.gd`) on 1.0.6, `runs\belt19_106`: shared `hay_sold` 
 stand's sales after every round (14, 28, 42, 56; 1.0.5: 15, 30, 43, 58, the known loss of a straw or
 two that merge into a tuft first), the guest's sack at scale 1, no script errors.
 
+## Belt rows taken off twice on a guest (1.0.7, issue #8)
+
+2026-12-09, `dev/mp_belttest.gd` with the 1.0.7 fix (`_restore` takes each belt row off once),
+`runs\belt20_107`: shared `hay_sold` equals the host stand's sales after every round (13, 26, 39,
+54), the guest's sack at scale 1, no `ERROR`, `SCRIPT ERROR` or `remove_at` lines in either
+`godot.log`. The last round (guest with belt replay off) runs the changed code. This run probably
+never made the doubled row that set the bug off: a real session where the guest's replay falls back
+is the real check.
+
 ## Update hint: dev/mp_updtest.gd (1.0.4)
 
 2026-12-07, one copy with `VERSION` set to 1.0.2 against the Latest release v1.0.3: the check found
