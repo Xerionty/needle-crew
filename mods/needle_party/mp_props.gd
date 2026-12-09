@@ -106,6 +106,16 @@ const HOLD_META := "hold_until"   # LiveStrandManager.META_HOLD_UNTIL (not in ev
 const KEEP_M := 12.0       # Cfg.PROP_KEEP_DIST
 const KEEP_HOLD_S := 1.5   # outlasts a few ticks; lapses on its own once nobody is near
 var _keep_t := 0.0
+# (1.0.8, issue #6) The Forcetron passes over an item on hold (its _keeps() says no), so with a
+# guest standing near, the host's Forcetron pulled nothing there (dev/mp_magnettest.gd: 0 of 6
+# bales with the guest beside them, 6 of 6 with the mark wiped). Items the host's Forcetron can
+# reach get no mark from us, and lose ours: they are within FORCE_REACH of the host's player,
+# so the game's own keep distance around the host spares them anyway. Only our own marks are
+# taken off (_kept), never a hold the game set itself.
+const KEEP_FORCE_REACH := 10.0   # FORCE_REACH plus a little slack
+const KEEP_FORCE_CONE := 0.5     # wider than FORCE_CONE: the game's own cone is not known
+var _kept := {}   # mp id -> the hold_until we last put on it
+var keep_spared := 0   # test counter: marks left off or taken off for the host's Forcetron
 
 func _keep_near_players() -> void:
 	var ws: Variant = mp.world_sync if mp != null else null
@@ -115,21 +125,50 @@ func _keep_near_players() -> void:
 		var av: Variant = avatars[pid]
 		if av != null and is_instance_valid(av) and (av as Node3D).is_inside_tree():
 			spots.append((av as Node3D).global_position)
-	if spots.is_empty():
+	var aim := _force_aim()
+	if spots.is_empty() and _kept.is_empty():
 		return
 	var until := _yard_now() + KEEP_HOLD_S
 	var r2 := KEEP_M * KEEP_M
+	for id in _kept.keys():
+		if not _by_id.has(id):
+			_kept.erase(id)
 	for id in _by_id:
 		var it: Variant = _by_id[id]
 		if it == null or not is_instance_valid(it) or not (it as Node3D).is_inside_tree():
 			continue
 		var at: Vector3 = (it as Node3D).global_position
+		if not aim.is_empty() and _in_force_reach(at, aim):
+			if _kept.has(id):
+				if is_equal_approx(float(it.get_meta(HOLD_META, 0.0)), float(_kept[id])):
+					it.remove_meta(HOLD_META)
+				_kept.erase(id)
+				keep_spared += 1
+			continue
 		for p in spots:
 			if at.distance_squared_to(p) <= r2:
 				# never shorten a longer hold the game set itself
 				if float(it.get_meta(HOLD_META, 0.0)) < until:
 					it.set_meta(HOLD_META, until)
+					_kept[id] = until
 				break
+
+
+# [eye, look] of the host's own player while its Forcetron is out; empty otherwise.
+func _force_aim() -> Array:
+	var tool: Variant = _forcetron()
+	if tool == null or not tool.has_method("is_active") or not bool(tool.call("is_active")):
+		return []
+	var pl: Variant = world.get("player") if world != null and is_instance_valid(world) else null
+	if pl == null or not is_instance_valid(pl) or not pl.has_method("eye_position") or not pl.has_method("look_direction"):
+		return []
+	return [pl.call("eye_position"), pl.call("look_direction")]
+
+
+func _in_force_reach(at: Vector3, aim: Array) -> bool:
+	var to: Vector3 = at - (aim[0] as Vector3)
+	var d := to.length()
+	return d <= KEEP_FORCE_REACH and (d < 0.01 or to.normalized().dot(aim[1] as Vector3) >= KEEP_FORCE_CONE)
 
 
 # ---------------------------------------------------------------- game functions by name

@@ -138,6 +138,31 @@ two that merge into a tuft first), the guest's sack at scale 1, no script errors
 never made the doubled row that set the bug off: a real session where the guest's replay falls back
 is the real check.
 
+## Scanner drawer on a guest (1.0.8, issue #10)
+
+2026-12-09, `dev/mp_drawertest.gd` (fresh Day-0 game, the host places a scanner and banks needle
+1, the guest takes it with the game's own `NeedleDrawer`). Without the fix (`runs\drawer1`): the
+guest's drawer list was empty for 2 s after the take, then `[1]` again for good; the host's list
+kept `[1]` throughout; a second take found a card again. The first try of the fix did nothing
+(`runs\drawer2`): `banked` is a `PackedInt32Array`, not an `Array`. With the fix
+(`runs\drawer3_fix`): the guest sent the take (`ev=bank_take`), the host's list went to `[]`
+(`bank_done=1`), both lists stayed `[]` for 8 s (past the 3 s full field pass), the second take
+found no card, the host has the guest as the needle's holder. The put back went over too
+(`ev=bank_put ... ok`, both lists `[1]`). No "already in the world" warning, no script errors.
+The put used `rebank()` directly, which leaves the needle in the hand: a player's real put (the
+game's own way of handing a needle back to the drawer) is not covered.
+
+## Forcetron near another player (1.0.8, issue #6)
+
+2026-12-09, `dev/mp_magnettest.gd` (fresh Day-0 game, the host pulls 6 hay bales; the Forcetron
+does not take buckets: `pulls_kind("bucket")` is false). Before the fix (`runs\mag5`): host alone
+6 of 6; guest 1.2 m beside the bales 0 of 6 (the Forcetron's `_keeps()` false, `hold_until` from
+`mp_props._keep_near_players`); the same with the mark wiped 6 of 6; bales the guest owns 6 of 6
+(ownership is not it: the host takes them over). With the fix (`runs\mag8_fix`): 6 of 6 in every
+round; in the guest round all 6 bales carried our mark before the Forcetron was drawn (the test
+waits out the game's own hold on new items first) and all 6 marks came off (`keep_spared=6`).
+Runs `mag1`..`mag4` were the harness finding its feet (locked tool, buckets). No script errors.
+
 ## Update hint: dev/mp_updtest.gd (1.0.4)
 
 2026-12-07, one copy with `VERSION` set to 1.0.2 against the Latest release v1.0.3: the check found

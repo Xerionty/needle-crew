@@ -4,7 +4,7 @@
 # hand-off and every RPC. Per-world syncing lives in mp_world.gd.
 extends Node
 
-const VERSION := "1.0.7"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
+const VERSION := "1.0.8"  # NEEDLE CREW; based on NEEDLE PARTY 1.3.1  # full game (app 5160800); older versions are refused at the hello
 # Raised whenever what travels between PCs changes, also between test builds of one
 # version: two TEST zips of 1.2.19 both said "1.2.19", a guest on the newer one waited for
 # belt messages the older host never sent, and every belt jammed. Host and guest must match.
@@ -1498,6 +1498,15 @@ func _rx_needle_req(kind: String, idx: int, pos: Vector3) -> void:
 	_trace("needle_req")
 	if is_host and world_sync != null:
 		world_sync.on_needle_req(multiplayer.get_remote_sender_id(), kind, idx, pos)
+
+
+# (1.0.8, issue #10) Guest -> host: a needle taken out of a scanner drawer ("take") or put back
+# ("put"). Same channel as _rx_needle_req, so it lands before the needle's own spawn and claim.
+@rpc("any_peer", "call_remote", "reliable", 3)
+func _rx_bank_req(key: String, kind: String, entry: Variant) -> void:
+	_trace("bank_req")
+	if is_host and world_sync != null and world_sync.machines_sync != null:
+		world_sync.machines_sync.on_bank_req(multiplayer.get_remote_sender_id(), key, kind, entry)
 
 
 @rpc("any_peer", "call_remote", "reliable", 0)
