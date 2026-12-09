@@ -1,6 +1,12 @@
 # Changelog (NEEDLE CREW)
 
-## 1.0.6 (not released yet)
+## 1.0.7 (not released yet)
+- Fixed: on a guest, hay now and then vanished from belts (or a belt looked empty until F8), with
+  hundreds of `remove_at` errors in the log. When the host's belt update found a doubled row on
+  the guest's belt, that row was taken off twice: the second time took the next row of hay off
+  instead, or failed at the end of the belt. Each row is now taken off once (issue #8).
+
+## 1.0.6 (7 December 2026)
 - Fixed: hay a guest forked onto a belt (the stand's belt or a conveyor) was lost: each load sold
   for about one strand. The straws a fork has just let go of were skipped when the guest's belt
   caught them. They now go to the host's belt and are sold there, like the host's own load.
