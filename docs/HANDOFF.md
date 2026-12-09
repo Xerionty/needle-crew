@@ -1,4 +1,4 @@
-# Handoff: NEEDLE CREW (2026-12-07, after 1.0.5; 1.0.6 in progress)
+# Handoff: NEEDLE CREW (2026-12-09, after 1.0.8; 1.0.9 in test)
 
 Read this first, then `docs/QA.md`, `CHANGELOG.md` and `dev/README.md`.
 
@@ -237,6 +237,44 @@ load onto a conveyor to the stand sold for about one strand).
   `mp_selftest.gd` = `dev/mp_drawertest.gd`; the files it replaced are in
   `kit\tc_backup_2026-12-09\`, every tried version in `kit\v107_mag\`.
 - Not covered: a player's real put-back of a needle into the drawer (the test calls `rebank()`).
+
+## In test: 1.0.9 (branch `fix/guest-bank-watch-cost`, 2026-12-09, not pushed, not released)
+
+Report: a guest's game "stutters" since 1.0.7/1.0.8 (owner's video, guest on a Discord stream).
+
+Findings (logs of session `c4705455`, both sides on 1.0.8):
+- The 7 fps in the video was the stream. The guest's game ran ~41 fps (Steam overlay 36-54), host ~118.
+  The owner confirmed: the screen is fine, only hay on belts stutters.
+- Game build 27187539 in every session since 2026-12-06 (also the 1.0.6 session of 12-08): no game update.
+- Guest `belt min`: ~24% of row corrections snap (>= 0.20 m), 62-72k a minute, also when late95 is only
+  84 ms: not mainly network lateness.
+- Host `godot.log`: "belt stream over budget for a guest" 841x this session (120-194 kB/s, budget
+  `st_budget_kbs` 120) vs 20x in the 1.0.6 session. The stream code did not change since 1.0.6: the
+  factory near the guest got busier.
+
+Cause: over budget (lvl >= 1) the host sends near belts 20-40 m from the guest (dc 2; at lvl >= 2 also
+10-20 m, dc 1) only every 250/500/1000 ms (`gap` in the send loop), but the word still said keep = `cap`
+(~one step, 67 ms) and the guest carries rows `cap + ST_SLACK` past the step. Rows stood for most of the
+gap and snapped at the next word.
+
+Commits on the branch (on `main` 8ea36fc):
+1. `mp_machines._watch_banks` (guest, every frame since 1.0.8): compares the game's raw `banked` value
+   natively and only converts it to an Array when it changed; timed as `machines.banks`. Bench (Godot
+   4.7.2 headless): 40 scanners x 10000 needles, 5.6 ms -> 0.04 ms a frame. Small win, not the stutter.
+2. `mp_belts` send loop: a throttled near belt sends keep = max(cap, gap / 1000 + 0.1). Host only, no
+   wire change. VERSION 1.0.9 and CHANGELOG. Parse check: same error set as `main` (game-only names).
+
+Test state (owner's explicit request, 2026-12-09): the **real install**
+`D:\SteamLibrary\steamapps\common\Find The Needle\mods\needle_party\` holds exactly this branch (1.0.9;
+it was the v1.0.8 release before, every file matched the tag). To go back:
+`git -C D:\Code\needle-crew archive v1.0.8 mods/needle_party` or copy the folder from the v1.0.8 release zip.
+The friend (OneTrickTony) got the same folder as `NEEDLE CREW 1.0.9 test.zip`: versions must match exactly.
+
+Pass: in the guest's `mp_trace.log` the `belt min` lines show `snapped` well under 24% of
+`eased + snapped`, hay on belts near the guest no longer jumps, no rows running ahead and sliding back.
+Then: PR from the owner's browser, release 1.0.9 (recipe below). If it still snaps: raise
+`st_budget_kbs` or widen the hysteresis (level drops at 0.6x, it flips a lot); add 27187539 to
+`REPLAY_BUILDS` (it passes probation every session).
 
 ## Open
 
