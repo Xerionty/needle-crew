@@ -56,6 +56,16 @@ func report(tag: String) -> void:
 	w("%s: phase %s, %d worlds so far, %d poles, players %s" % [tag, mp.Phase.keys()[int(mp.phase)], worlds, poles, ", ".join(states)])
 
 
+# A world can take longer than the fixed pause on a busy PC.
+func all_loaded() -> void:
+	var more := 0.0
+	while more < 40.0 and (mp.phase == mp.Phase.LOADING or mp.players.values().any(func(p: Dictionary) -> bool: return str(p.get("state", "")) == "loading")):
+		await sleep(0.5)
+		more += 0.5
+	if more > 0.0:
+		await sleep(2.0)
+
+
 func round_of(tag: String, who: String, presses: int) -> void:
 	await meet(tag)
 	if role == who:
@@ -68,13 +78,7 @@ func round_of(tag: String, who: String, presses: int) -> void:
 		await sleep(0.5)
 		mp.resync_all()
 	await sleep(18.0 if tag == "pile" else 11.0)
-	# two worlds in a row take longer than that on a busy PC
-	var more := 0.0
-	while more < 40.0 and (mp.phase == mp.Phase.LOADING or mp.players.values().any(func(p: Dictionary) -> bool: return str(p.get("state", "")) == "loading")):
-		await sleep(0.5)
-		more += 0.5
-	if more > 0.0:
-		await sleep(2.0)
+	await all_loaded()
 	report(tag)
 
 
@@ -92,6 +96,7 @@ func guard() -> void:
 		await wait_for(other, "held: paused", 20.0)
 		press_f8()
 	await sleep(11.0)
+	await all_loaded()
 	report("held")
 	w("held: paused %s, %d buckets" % [get_tree().paused, items_of("bucket").size() if mp.world_sync != null else -1])
 	await meet("stranger")
@@ -112,7 +117,7 @@ func guard() -> void:
 	mp._rx_request_world.rpc_id(1)
 	mp._rx_client_ready.rpc_id(1, 0)
 	mp._rx_prop_add.rpc_id(1, 987654321, "bucket", Transform3D(Basis(), Vector3(30, 3, 30)), {"stored": 1})
-	mp._rx_builds.rpc_id(1, [{"type": "power_pole", "position": Vector3(-90, 0, -90), "yaw": 0.0, "paid": 0.0}], [])
+	mp.send_builds(1, [{"type": "power_pole", "position": Vector3(-90, 0, -90), "yaw": 0.0, "paid": 0.0}], [])
 	mp._rx_state_delta.rpc_id(1, 1, {"money": 5000.0})
 	w("sent as a stranger")
 	await sleep(16.0)
